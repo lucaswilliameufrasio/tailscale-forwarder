@@ -221,7 +221,7 @@ func extractID(path, prefix string) string {
 	return id
 }
 
-func DisabledHandler(w http.ResponseWriter, r *http.Request) {
+func DisabledHandler(w http.ResponseWriter, _ *http.Request) {
 	writeError(w, http.StatusServiceUnavailable, "management API is only available when CONTROL_SOURCE=postgres")
 }
 

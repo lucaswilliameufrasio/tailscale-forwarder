@@ -89,7 +89,6 @@ func (r *Repository) Create(ctx context.Context, s proxies.Service) (proxies.Ser
 		&created.ID, &created.Name, &created.SourcePort, &created.TargetAddr, &created.TargetPort,
 		&created.HTTPS, &created.Enabled, &created.CreatedAt, &created.UpdatedAt,
 	)
-
 	if err != nil {
 		return proxies.Service{}, fmt.Errorf("insert: %w", err)
 	}

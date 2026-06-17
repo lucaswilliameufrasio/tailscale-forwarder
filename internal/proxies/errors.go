@@ -12,9 +12,9 @@ const (
 
 var (
 	// validation errors
-	errNameRequired              = errors.New("name is required")
-	errTargetAddrInvalid         = errors.New("invalid target address")
-	errSourcePortInUse           = errors.New("source port already in use")
+	errNameRequired      = errors.New("name is required")
+	errTargetAddrInvalid = errors.New("invalid target address")
+	errSourcePortInUse   = errors.New("source port already in use")
 
 	// parsing errors (envprovider)
 	errInvalidConnectionMapping = errors.New("invalid connection mapping")

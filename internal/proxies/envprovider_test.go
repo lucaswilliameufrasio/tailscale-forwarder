@@ -154,8 +154,8 @@ func TestParseConnectionMappings(t *testing.T) {
 		wantErr error
 	}{
 		{
-			name: "single mapping",
-			env:  []string{"CONNECTION_MAPPING_01=5432:db.internal:5432"},
+			name:    "single mapping",
+			env:     []string{"CONNECTION_MAPPING_01=5432:db.internal:5432"},
 			wantLen: 1,
 		},
 		{
@@ -167,8 +167,8 @@ func TestParseConnectionMappings(t *testing.T) {
 			wantLen: 2,
 		},
 		{
-			name: "no mappings",
-			env:  []string{"OTHER_VAR=value"},
+			name:    "no mappings",
+			env:     []string{"OTHER_VAR=value"},
 			wantErr: errInvalidConnectionMapping,
 		},
 		{

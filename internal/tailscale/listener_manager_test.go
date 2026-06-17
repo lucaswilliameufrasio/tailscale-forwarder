@@ -24,16 +24,16 @@ func (l *fakeTSListener) Close() error {
 }
 
 type fakeTS struct {
-	mu      sync.Mutex
-	opened  int32
-	closed  int32
+	mu     sync.Mutex
+	opened int32
+	closed int32
 }
 
 func newFakeTS() *fakeTS {
 	return &fakeTS{}
 }
 
-func (f *fakeTS) Listen(network, addr string) (net.Listener, error) {
+func (f *fakeTS) Listen(_, addr string) (net.Listener, error) {
 	l, err := net.Listen("tcp", addr)
 	if err != nil {
 		return nil, err

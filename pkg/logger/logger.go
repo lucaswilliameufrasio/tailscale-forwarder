@@ -34,7 +34,7 @@ func init() {
 }
 
 func newLogger(w io.Writer, format string, showCaller bool) zerolog.Logger {
-	var out io.Writer = w
+	out := w
 	if format == "console" {
 		out = zerolog.ConsoleWriter{
 			Out:        w,

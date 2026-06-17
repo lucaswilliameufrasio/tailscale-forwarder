@@ -50,7 +50,7 @@ func (f *fakeProvider) Update(_ context.Context, s proxies.Service) (proxies.Ser
 	return s, nil
 }
 
-func (f *fakeProvider) Delete(_ context.Context, id string) error {
+func (f *fakeProvider) Delete(_ context.Context, _ string) error {
 	if f.err != nil {
 		return f.err
 	}
