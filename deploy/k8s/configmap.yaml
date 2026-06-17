@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tailscale-forwarder-config
+  namespace: tailscale-forwarder
+data:
+  CONTROL_SOURCE: "postgres"
+  TS_EPHEMERAL: "true"

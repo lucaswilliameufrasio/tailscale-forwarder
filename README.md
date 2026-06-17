@@ -44,6 +44,11 @@ The forwarder supports two control sources, selected via `CONTROL_SOURCE`:
 2. Run database migrations:
 
    ```shell
+   goose -dir database/migrations up
+   ```
+
+   Or via Docker:
+   ```shell
    go run ./cmd/migrate
    ```
 
@@ -127,10 +132,13 @@ By default, each container restart registers a new Tailscale machine. To maintai
 │   ├── proxies/             # Domain model, validation, providers
 │   │   └── postgres/        # PostgreSQL repository
 │   ├── tailscale/           # tsnet server and listener manager
-│   ├── tcp/                 # TCP forwarding logic
-│   └── util/                # Shared helpers
+│   └── tcp/                 # TCP forwarding logic
 ├── pkg/
-│   └── logger/              # Structured logging
-└── database/
-    └── migrations/          # SQL migration reference
+│   ├── logger/              # Structured logging
+│   └── text/                # String utilities
+├── database/
+│   └── migrations/          # SQL migrations (goose)
+└── deploy/
+    ├── railway/             # Railway deployment
+    └── k8s/                 # Kubernetes manifests
 ```

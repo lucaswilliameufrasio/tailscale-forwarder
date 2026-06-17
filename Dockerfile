@@ -1,17 +1,24 @@
+# syntax=docker/dockerfile:1.7
 FROM golang:1.26.4-alpine AS builder
 
-WORKDIR /app
+WORKDIR /src
 
 COPY go.mod go.sum ./
-
 RUN go mod download
 
-COPY . ./
+RUN apk add --no-cache curl && \
+    curl -fsSL \
+      https://raw.githubusercontent.com/pressly/goose/master/install.sh | \
+      GOOSE_INSTALL=/src/.goose sh -s v3.26.0
 
-RUN CGO_ENABLED=0 go build -o tailscale_fwdr -ldflags="-w -s" ./.
+COPY . .
 
-FROM gcr.io/distroless/static
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /bin/tailscale_fwdr -ldflags="-w -s" ./cmd/api
 
-COPY --from=builder /app/tailscale_fwdr /usr/local/bin/tailscale_fwdr
+FROM gcr.io/distroless/base-debian13:nonroot
 
-ENTRYPOINT ["/usr/local/bin/tailscale_fwdr"]
+COPY --from=builder /bin/tailscale_fwdr /bin/tailscale_fwdr
+COPY --from=builder /src/.goose/bin/goose /usr/local/bin/goose
+COPY --from=builder /src/database/migrations /migrations
+
+ENTRYPOINT ["/bin/tailscale_fwdr"]

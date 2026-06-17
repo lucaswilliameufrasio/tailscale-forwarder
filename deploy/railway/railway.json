@@ -1,0 +1,11 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "dockerfilePath": "deploy/railway/Dockerfile"
+  },
+  "deploy": {
+    "startCommand": "/bin/tailscale_fwdr",
+    "preDeployCommand": "goose -dir /migrations up",
+    "restartPolicyType": "ON_FAILURE"
+  }
+}

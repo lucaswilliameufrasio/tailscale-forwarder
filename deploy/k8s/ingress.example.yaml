@@ -1,0 +1,24 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tailscale-forwarder-dev
+  namespace: tailscale-forwarder
+  annotations:
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: tailscale-forwarder.dev.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: tailscale-forwarder
+                port:
+                  name: http
+  tls:
+    - hosts:
+        - tailscale-forwarder.dev.example.com
+      secretName: tailscale-forwarder-dev-tls
