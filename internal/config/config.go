@@ -5,13 +5,25 @@ import (
 	"os"
 	"strconv"
 
-	"main/internal/logger"
-	"main/internal/util"
+	"main/pkg/logger"
+	"main/pkg/text"
 
 	"github.com/caarlos0/env/v11"
 )
 
 var Cfg = config{}
+
+type config struct {
+	TSHostname   string `env:"TS_HOSTNAME,required"`
+	TSAuthKey    string `env:"TS_AUTHKEY,required"`
+	TSControlURL string `env:"TS_CONTROL_URL"`
+	TSStateDir   string `env:"TS_STATE_DIR"`
+	TSEphemeral  bool   `env:"TS_EPHEMERAL" envDefault:"true"`
+	TSDebugMTU   int    `env:"TS_DEBUG_MTU" envDefault:"1230"`
+
+	ControlSource string `env:"CONTROL_SOURCE" envDefault:"env"`
+	DatabaseURL   string `env:"DATABASE_URL"`
+}
 
 func Load() {
 	var errs []error
@@ -24,23 +36,12 @@ func Load() {
 		}
 	}
 
-	connectionMappings, err := parseConnectionMappings("CONNECTION_MAPPING_", os.Environ())
-	if err != nil {
-		errs = append(errs, err)
-	}
+	errs = append(errs, Validate()...)
 
-	if len(connectionMappings) == 0 && err == nil {
-		errs = append(errs, fmt.Errorf("required environment variable \"CONNECTION_MAPPING_[n]\" is not set"))
-	}
-
-	Cfg.ConnectionMappings = connectionMappings
-
-	sanitizedHostname := util.SanitizeString(Cfg.TSHostname)
-
+	sanitizedHostname := text.SanitizeString(Cfg.TSHostname)
 	if sanitizedHostname == "" {
-		errs = append(errs, fmt.Errorf("TS_HOSTNAME must be a valid hostname, before sanitization: \"%s\", after sanitization: \"%s\"", Cfg.TSHostname, sanitizedHostname))
+		errs = append(errs, fmt.Errorf("TS_HOSTNAME must be a valid hostname, before sanitization: %q, after sanitization: %q", Cfg.TSHostname, sanitizedHostname))
 	}
-
 	Cfg.TSHostname = sanitizedHostname
 
 	if len(errs) > 0 {
@@ -48,7 +49,19 @@ func Load() {
 		os.Exit(1)
 	}
 
-	// Tailscale reads TS_DEBUG_MTU directly from the environment when bringing
-	// the network up, so write the resolved value back for it to pick up.
 	os.Setenv("TS_DEBUG_MTU", strconv.Itoa(Cfg.TSDebugMTU))
+}
+
+func Validate() []error {
+	var errs []error
+
+	if Cfg.ControlSource != "env" && Cfg.ControlSource != "postgres" {
+		errs = append(errs, fmt.Errorf("CONTROL_SOURCE must be \"env\" or \"postgres\", got %q", Cfg.ControlSource))
+	}
+
+	if Cfg.ControlSource == "postgres" && Cfg.DatabaseURL == "" {
+		errs = append(errs, fmt.Errorf("DATABASE_URL is required when CONTROL_SOURCE=postgres"))
+	}
+
+	return errs
 }

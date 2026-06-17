@@ -4,6 +4,7 @@ go 1.26.4
 
 require (
 	github.com/caarlos0/env/v11 v11.4.1
+	github.com/jackc/pgx/v5 v5.10.0
 	gvisor.dev/gvisor v0.0.0-20260604230326-c7dbb92365cd
 	tailscale.com v1.100.0
 )
@@ -29,6 +30,9 @@ require (
 	github.com/google/nftables v0.3.0 // indirect
 	github.com/hdevalence/ed25519consensus v0.2.0 // indirect
 	github.com/huin/goupnp v1.3.0 // indirect
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	github.com/jackc/puddle/v2 v2.2.2 // indirect
 	github.com/jsimonetti/rtnetlink v1.4.2 // indirect
 	github.com/klauspost/compress v1.18.6 // indirect
 	github.com/mdlayher/netlink v1.11.2 // indirect

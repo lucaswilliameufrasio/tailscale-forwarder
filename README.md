@@ -6,7 +6,14 @@ This allows you to connect to Railway services that are not accessible from the 
 
 This also solves for the issue that you can only run one Tailscale subnet router per Tailscale account.
 
-## Usage
+## Modes
+
+The forwarder supports two control sources, selected via `CONTROL_SOURCE`:
+
+- **`env`** (default): proxied services are defined via `CONNECTION_MAPPING_[n]` environment variables. The management API is disabled and returns 503.
+- **`postgres`**: proxied services are stored in a PostgreSQL database. The management API at `/v1/services` enables full CRUD at runtime.
+
+## Usage (env mode)
 
 1. Generate a Tailscale [auth key](https://tailscale.com/kb/1085/auth-keys).
 
@@ -14,48 +21,78 @@ This also solves for the issue that you can only run one Tailscale subnet router
 
 2. Enable [MagicDNS](https://tailscale.com/kb/1081/magicdns) for your Tailscale account.
 
-   This is required so that your computer can resolve the Tailscale Forwarder machine's short hostname to the correct IP address.   
+3. Deploy the service.
 
-3. Deploy the Tailscale Forwarder service into your pre-existing Railway project.
+   Set `TS_AUTHKEY` and `TS_HOSTNAME` environment variables.
 
-   Set the `TS_AUTHKEY` environment variable to the auth key you generated in step 1.
-
-   Set your first connection mapping, example:
+   Set your first connection mapping:
 
    `CONNECTION_MAPPING_01=5432:${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:${{Postgres.PGPORT}}`
 
    The format is `[<Protocol>:]<Source Port>:<Target Host>:<Target Port>`.
 
-   The optional `https:` protocol prefix enables TLS termination on the Tailscale side for that specific mapping. If omitted, the listener is a plain TCP listener.
+   The optional `https:` protocol prefix enables TLS termination on the Tailscale side. If omitted, the listener is a plain TCP listener.
 
-   Note: You can set multiple connection mappings by incrementing the `CONNECTION_MAPPING_` prefix.
+   You can set multiple mappings by incrementing the `CONNECTION_MAPPING_` prefix.
 
-4. Get the machine's hostname.
+4. Connect to the machine's hostname on the configured source port.
 
-   You should see a new machine in the Tailscale [dashboard](https://login.tailscale.com/admin/machines) with the format `<Project Name>-<Environment Name>-<Service Name>`.
-   
-   Copy this hostname.
+## Usage (postgres mode)
 
-5. Use the machine's hostname to connect to the service.
+1. Set `CONTROL_SOURCE=postgres` and provide `DATABASE_URL`.
 
-   Example: `postgresql://postgres:<Postgres Password>@<Tailscale Forwarder Hostname>:<Source Port From Desired Connection Mapping>/railway`
+2. Run database migrations:
 
-   While that example is for a PostgreSQL connection string, you can use the same `<Tailscale Forwarder Hostname>:<Source Port From Desired Connection Mapping>` format to connect to any service that listens on a TCP port, that you have setup a connection mapping for.
+   ```shell
+   go run ./cmd/migrate
+   ```
+
+3. Use the `/v1/services` API to manage proxied services at runtime.
 
 ## Configuration
 
-| Environment Variable     | Required | Default Value                                                                       | Description                                                    |
-| ------------------------ | :------: | ----------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `TS_AUTHKEY`             | Yes      | -                                                                                   | Tailscale auth key.                                            |
-| `TS_HOSTNAME`            | Yes      | `${{RAILWAY_PROJECT_NAME}}-${{RAILWAY_ENVIRONMENT_NAME}}-${{RAILWAY_SERVICE_NAME}}` | Hostname to use for the Tailscale machine.                     |
-| `CONNECTION_MAPPING_[n]` | Yes      | -                                                                                   | `[https:]<source>:<target_host>:<target>` per service mapping. |
-| `TS_CONTROL_URL`         | No       | -                                                                                   | Control server URL (e.g. a self-hosted Headscale). Leave unset to use Tailscale's default control plane. |
-| `TS_STATE_DIR`           | No       | -                                                                                   | Directory path for persisting Tailscale state across restarts. |
-| `TS_EPHEMERAL`           | No       | `true`                                                                              | Set to `false` to persist the node in your tailnet.            |
+| Environment Variable     | Required | Default | Description |
+|--------------------------|:--------:|---------|-------------|
+| `TS_AUTHKEY`             | Yes      | -       | Tailscale auth key. |
+| `TS_HOSTNAME`            | Yes      | -       | Hostname for the Tailscale machine. |
+| `CONTROL_SOURCE`         | No       | `env`   | Control source: `env` or `postgres`. |
+| `DATABASE_URL`           | Only in postgres mode | - | PostgreSQL connection string. |
+| `CONNECTION_MAPPING_[n]` | Only in env mode | - | `[https:]<source>:<target_host>:<target>` per service. |
+| `TS_CONTROL_URL`         | No       | -       | Control server URL (e.g. self-hosted Headscale). |
+| `TS_STATE_DIR`           | No       | -       | Directory for persisting Tailscale state. |
+| `TS_EPHEMERAL`           | No       | `true`  | Set to `false` to persist the node in your tailnet. |
 
-### HTTPS Support
+## API (postgres mode only)
 
-Prefix the mapping with `https:` to terminate TLS on the Tailscale side using certificates provisioned through Tailscale's local client certificate flow.
+Base path: `/v1`
+
+| Method   | Path                 | Description          |
+|----------|----------------------|----------------------|
+| `GET`    | `/v1/services`       | List all services    |
+| `POST`   | `/v1/services`       | Create a service     |
+| `GET`    | `/v1/services/{id}`  | Get a service by ID  |
+| `PUT`    | `/v1/services/{id}`  | Update a service     |
+| `DELETE` | `/v1/services/{id}`  | Delete a service     |
+| `GET`    | `/healthz`           | Health check         |
+
+### Service request body
+
+```json
+{
+  "name": "my-postgres",
+  "source_port": 5432,
+  "target_addr": "db.internal",
+  "target_port": 5432,
+  "https": false,
+  "enabled": true
+}
+```
+
+In env mode all `/v1/*` endpoints return `503 Service Unavailable`.
+
+## HTTPS Support
+
+Prefix a connection mapping with `https:` to terminate TLS on the Tailscale side using certificates provisioned through Tailscale's local client certificate flow.
 
 Example:
 
@@ -63,89 +100,37 @@ Example:
 CONNECTION_MAPPING_01=https:443:${{Web Server.RAILWAY_PRIVATE_DOMAIN}}:${{Web Server.PORT}}
 ```
 
-Notes:
 - The `https:` prefix is per mapping (case insensitive). Without it, the listener is a plain TCP listener.
 - Clients must connect with TLS for mappings configured with `https:`.
 - Your tailnet must have MagicDNS and HTTPS enabled.
 
-### State Persistence
+## State Persistence
 
-By default, each container restart registers a new Tailscale machine (e.g., `myapp-1`, `myapp-2`). To maintain the same machine identity across restarts:
+By default, each container restart registers a new Tailscale machine. To maintain the same machine identity across restarts:
 
-1. Attach a persistent volume to your container (e.g., at `/var/lib/tailscale`)
-2. Set `TS_STATE_DIR` to the volume mount path
-3. Set `TS_EPHEMERAL=false`
-4. Use a non-ephemeral Tailscale auth key
+1. Attach a persistent volume (e.g. at `/var/lib/tailscale`).
+2. Set `TS_STATE_DIR` to the volume mount path.
+3. Set `TS_EPHEMERAL=false`.
+4. Use a non-ephemeral Tailscale auth key.
 
-Example:
-```shell
-TS_STATE_DIR=/var/lib/tailscale
-TS_EPHEMERAL=false
+## Architecture
+
 ```
-
-## Examples
-
-For all these examples, lets assume that the Tailscale Forwarder machine is named `my-project-production-tailscale-forwarder`.
-
-#### Redis
-
-Set the connection mapping:
-
-```shell
-CONNECTION_MAPPING_01=6379:${{Redis.RAILWAY_PRIVATE_DOMAIN}}:${{Redis.REDISPORT}}
+.
+├── cmd/
+│   ├── api/                 # App binary entrypoint
+│   └── migrate/             # Database migration tool
+├── internal/
+│   ├── app/                 # Dependency wiring and startup
+│   ├── config/              # Environment configuration
+│   ├── httpserver/          # HTTP server, router, and handlers
+│   ├── proxies/             # Domain model, validation, providers
+│   │   └── postgres/        # PostgreSQL repository
+│   ├── tailscale/           # tsnet server and listener manager
+│   ├── tcp/                 # TCP forwarding logic
+│   └── util/                # Shared helpers
+├── pkg/
+│   └── logger/              # Structured logging
+└── database/
+    └── migrations/          # SQL migration reference
 ```
-
-If your Redis service is named anything other than `Redis`, you can change the namespace in the reference variable.
-
-Connect to Redis with:
-
-```shell
-redis://default:<password>@my-project-production-tailscale-forwarder:6379
-```
-
-#### ClickHouse
-
-Set the connection mapping:
-
-```shell
-CONNECTION_MAPPING_01=8123:${{ClickHouse.RAILWAY_PRIVATE_DOMAIN}}:${{ClickHouse.PORT}}
-```
-
-If your ClickHouse service is named anything other than `ClickHouse`, you can change the namespace in the reference variable.
-
-Connect to ClickHouse with:
-
-```shell
-http://clickhouse:<password>@my-project-production-tailscale-forwarder:8123/railway
-```
-
-#### A Web Server
-
-Set the connection mapping:
-
-```shell
-CONNECTION_MAPPING_01=80:${{Web Server.RAILWAY_PRIVATE_DOMAIN}}:${{Web Server.PORT}}
-```
-
-If your web server service is named anything other than `Web Server`, you can change the namespace in the reference variable.
-
-You may also need to add a `PORT` environment variable to the service, if it is not already set.
-
-Connect to the web server with:
-
-```shell
-http://my-project-production-tailscale-forwarder:80
-```
-
-#### Multiple Services
-
-Set the connection mappings:
-
-```shell
-CONNECTION_MAPPING_01=5432:${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:${{Postgres.PGPORT}}
-CONNECTION_MAPPING_02=6379:${{Redis.RAILWAY_PRIVATE_DOMAIN}}:${{Redis.REDISPORT}}
-CONNECTION_MAPPING_03=8123:${{ClickHouse.RAILWAY_PRIVATE_DOMAIN}}:${{ClickHouse.PORT}}
-CONNECTION_MAPPING_04=80:${{Web Server.RAILWAY_PRIVATE_DOMAIN}}:${{Web Server.PORT}}
-```
-
-Then you can connect to the services by substituting in the `my-project-production-tailscale-forwarder` hostname with the set source port from the connection mapping.
