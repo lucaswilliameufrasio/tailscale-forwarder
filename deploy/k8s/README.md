@@ -61,3 +61,5 @@
 ## Migrations
 
 Migrations use `goose` and are run as a Kubernetes Job before the Deployment.
+
+The Job runs `goose -dir /migrations postgres "$DATABASE_URL" up`. The `DATABASE_URL` value is read from the `tailscale-forwarder-secret` Secret.

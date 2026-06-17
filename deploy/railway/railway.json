@@ -5,7 +5,7 @@
   },
   "deploy": {
     "startCommand": "/bin/tailscale_fwdr",
-    "preDeployCommand": "goose -dir /migrations up",
+    "preDeployCommand": "goose -dir /migrations postgres \"$DATABASE_URL\" up",
     "restartPolicyType": "ON_FAILURE"
   }
 }

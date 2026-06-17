@@ -25,9 +25,9 @@ func Start(provider proxies.Provider, r reconciler, mode string) *http.Server {
 	}
 
 	go func() {
-		logger.Stdout.Info("http server listening", "addr", addr)
+		logger.Stdout.Info().Str("addr", addr).Msg("http server listening")
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Stderr.Error("http server error", logger.ErrAttr(err))
+			logger.Stderr.Error().Err(err).Msg("http server error")
 		}
 	}()
 

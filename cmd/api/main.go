@@ -10,12 +10,12 @@ import (
 func main() {
 	a, err := app.New()
 	if err != nil {
-		logger.Stderr.Error("failed to create app", logger.ErrAttr(err))
+		logger.Stderr.Error().Err(err).Msg("failed to create app")
 		os.Exit(1)
 	}
 
 	if err := a.Run(); err != nil {
-		logger.Stderr.Error("failed to run app", logger.ErrAttr(err))
+		logger.Stderr.Error().Err(err).Msg("failed to run app")
 		os.Exit(1)
 	}
 

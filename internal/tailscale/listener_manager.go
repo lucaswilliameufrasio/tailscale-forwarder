@@ -3,9 +3,9 @@ package tailscale
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net"
 	"sync"
+	"time"
 
 	"main/internal/proxies"
 	"main/internal/tcp"
@@ -13,9 +13,11 @@ import (
 )
 
 type activeListener struct {
+	ctx      context.Context
+	cancel   context.CancelFunc
 	service  proxies.Service
 	listener net.Listener
-	cancel   context.CancelFunc
+	wg       sync.WaitGroup
 }
 
 type ListenerManager struct {
@@ -74,11 +76,11 @@ func (m *ListenerManager) Reconcile(ctx context.Context, services []proxies.Serv
 			cur.listener.Close()
 			delete(m.cur, port)
 
-			logger.Stdout.Info("stopped listener",
-				slog.Int("source_port", port),
-				slog.String("target_addr", cur.service.TargetAddr),
-				slog.Int("target_port", cur.service.TargetPort),
-			)
+			logger.Stdout.Info().
+				Int("source_port", port).
+				Str("target_addr", cur.service.TargetAddr).
+				Int("target_port", cur.service.TargetPort).
+				Msg("stopped listener")
 		}
 	}
 
@@ -99,58 +101,79 @@ func (m *ListenerManager) startListener(ctx context.Context, svc proxies.Service
 
 	lCtx, cancel := context.WithCancel(ctx)
 
-	go m.serve(lCtx, l, svc)
-
-	logger.Stdout.Info("started listener",
-		slog.Int("source_port", svc.SourcePort),
-		slog.Bool("https", svc.HTTPS),
-		slog.String("target_addr", svc.TargetAddr),
-		slog.Int("target_port", svc.TargetPort),
-	)
-
-	return &activeListener{
+	al := &activeListener{
+		ctx:      lCtx,
+		cancel:   cancel,
 		service:  svc,
 		listener: l,
-		cancel:   cancel,
-	}, nil
+	}
+
+	go al.serve()
+
+	logger.Stdout.Info().
+		Int("source_port", svc.SourcePort).
+		Bool("https", svc.HTTPS).
+		Str("target_addr", svc.TargetAddr).
+		Int("target_port", svc.TargetPort).
+		Msg("started listener")
+
+	return al, nil
 }
 
-func (m *ListenerManager) serve(ctx context.Context, l net.Listener, svc proxies.Service) {
+func (al *activeListener) serve() {
+	defer al.wg.Wait()
+
 	for {
-		conn, err := l.Accept()
+		conn, err := al.listener.Accept()
 		if err != nil {
 			select {
-			case <-ctx.Done():
+			case <-al.ctx.Done():
 				return
 			default:
-				logger.Stderr.Error("accept error",
-					slog.Int("source_port", svc.SourcePort),
-					logger.ErrAttr(err),
-				)
+				logger.Stderr.Error().
+					Int("source_port", al.service.SourcePort).
+					Err(err).
+					Msg("accept error")
 				continue
 			}
 		}
 
+		al.wg.Add(1)
 		go func() {
-			if err := tcp.Forward(conn, svc.TargetAddr, svc.TargetPort); err != nil {
-				logger.Stderr.Error("forward error",
-					slog.Int("source_port", svc.SourcePort),
-					slog.String("target_addr", svc.TargetAddr),
-					slog.Int("target_port", svc.TargetPort),
-					logger.ErrAttr(err),
-				)
+			defer al.wg.Done()
+			if err := tcp.Forward(conn, al.service.TargetAddr, al.service.TargetPort); err != nil {
+				logger.Stderr.Error().
+					Int("source_port", al.service.SourcePort).
+					Str("target_addr", al.service.TargetAddr).
+					Int("target_port", al.service.TargetPort).
+					Err(err).
+					Msg("forward error")
 			}
 		}()
 	}
 }
 
-func (m *ListenerManager) StopAll() {
+func (m *ListenerManager) StopAll(timeout time.Duration) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	listeners := make([]*activeListener, 0, len(m.cur))
+	for _, al := range m.cur {
+		listeners = append(listeners, al)
+		al.cancel()
+		al.listener.Close()
+	}
+	m.cur = make(map[int]*activeListener)
+	m.mu.Unlock()
 
-	for port, cur := range m.cur {
-		cur.cancel()
-		cur.listener.Close()
-		delete(m.cur, port)
+	done := make(chan struct{})
+	go func() {
+		for _, al := range listeners {
+			al.wg.Wait()
+		}
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(timeout):
 	}
 }

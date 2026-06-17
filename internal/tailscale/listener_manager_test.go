@@ -58,7 +58,7 @@ func (f *fakeTS) activeCount() int {
 func TestReconcileAddListeners(t *testing.T) {
 	ts := newFakeTS()
 	lm := NewListenerManager(ts)
-	defer lm.StopAll()
+	defer lm.StopAll(0)
 
 	services := []proxies.Service{
 		{Name: "db", SourcePort: 25432, TargetAddr: "db.internal", TargetPort: 5432, Enabled: true},
@@ -78,7 +78,7 @@ func TestReconcileAddListeners(t *testing.T) {
 func TestReconcileRemoveListener(t *testing.T) {
 	ts := newFakeTS()
 	lm := NewListenerManager(ts)
-	defer lm.StopAll()
+	defer lm.StopAll(0)
 
 	ctx := context.Background()
 
@@ -107,7 +107,7 @@ func TestReconcileRemoveListener(t *testing.T) {
 func TestReconcileDisabledService(t *testing.T) {
 	ts := newFakeTS()
 	lm := NewListenerManager(ts)
-	defer lm.StopAll()
+	defer lm.StopAll(0)
 
 	ctx := context.Background()
 
@@ -127,7 +127,7 @@ func TestReconcileDisabledService(t *testing.T) {
 func TestReconcileUpdateListener(t *testing.T) {
 	ts := newFakeTS()
 	lm := NewListenerManager(ts)
-	defer lm.StopAll()
+	defer lm.StopAll(0)
 
 	ctx := context.Background()
 
@@ -155,7 +155,7 @@ func TestReconcileUpdateListener(t *testing.T) {
 func TestReconcileDuplicatePort(t *testing.T) {
 	ts := newFakeTS()
 	lm := NewListenerManager(ts)
-	defer lm.StopAll()
+	defer lm.StopAll(0)
 
 	ctx := context.Background()
 
@@ -176,7 +176,7 @@ func TestReconcileDuplicatePort(t *testing.T) {
 func TestReconcileNoChange(t *testing.T) {
 	ts := newFakeTS()
 	lm := NewListenerManager(ts)
-	defer lm.StopAll()
+	defer lm.StopAll(0)
 
 	ctx := context.Background()
 

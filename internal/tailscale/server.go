@@ -3,7 +3,6 @@ package tailscale
 import (
 	"context"
 	"fmt"
-	"log/slog"
 
 	"main/internal/config"
 	"main/pkg/logger"
@@ -20,7 +19,7 @@ func StartServer(ctx context.Context) (*tsnet.Server, error) {
 		RunWebClient: false,
 		Ephemeral:    config.Cfg.TSEphemeral,
 		UserLogf: func(format string, v ...any) {
-			logger.Stdout.Info(fmt.Sprintf(format, v...))
+			logger.Stdout.Info().Msgf(format, v...)
 		},
 	}
 
@@ -32,9 +31,9 @@ func StartServer(ctx context.Context) (*tsnet.Server, error) {
 		return nil, fmt.Errorf("ts.Start: %w", err)
 	}
 
-	logger.Stdout.Info("tailscale server started",
-		slog.String("hostname", config.Cfg.TSHostname),
-	)
+	logger.Stdout.Info().
+		Str("hostname", config.Cfg.TSHostname).
+		Msg("tailscale server started")
 
 	return ts, nil
 }

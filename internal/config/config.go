@@ -45,7 +45,7 @@ func Load() {
 	Cfg.TSHostname = sanitizedHostname
 
 	if len(errs) > 0 {
-		logger.StderrWithSource.Error("configuration error(s) found", logger.ErrorsAttr(errs...))
+		logger.Stderr.Error().Caller().Errs("errors", errs).Msg("configuration error(s) found")
 		os.Exit(1)
 	}
 

@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -49,10 +48,10 @@ func (a *App) Run() error {
 	}
 	a.tsServer = ts
 
-	logger.Stdout.Info("starting tailscale forwarder",
-		slog.String("ts-hostname", config.Cfg.TSHostname),
-		slog.String("control-source", config.Cfg.ControlSource),
-	)
+	logger.Stdout.Info().
+		Str("ts-hostname", config.Cfg.TSHostname).
+		Str("control-source", config.Cfg.ControlSource).
+		Msg("starting tailscale forwarder")
 
 	a.lm = tailscale.NewListenerManager(ts)
 
@@ -92,7 +91,7 @@ func (a *App) Wait() {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	select {
 	case sig := <-sigCh:
-		logger.Stdout.Info("received signal", slog.String("signal", sig.String()))
+		logger.Stdout.Info().Str("signal", sig.String()).Msg("received signal")
 	case <-a.ctx.Done():
 	}
 }
@@ -113,7 +112,7 @@ func (a *App) Shutdown() {
 	}
 
 	if a.lm != nil {
-		a.lm.StopAll()
+		a.lm.StopAll(30 * time.Second)
 	}
 
 	if a.tsServer != nil {
@@ -121,5 +120,5 @@ func (a *App) Shutdown() {
 	}
 
 	wg.Wait()
-	logger.Stdout.Info("shutdown complete")
+	logger.Stdout.Info().Msg("shutdown complete")
 }

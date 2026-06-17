@@ -44,12 +44,12 @@ The forwarder supports two control sources, selected via `CONTROL_SOURCE`:
 2. Run database migrations:
 
    ```shell
-   goose -dir database/migrations up
+   goose -dir database/migrations postgres "$DATABASE_URL" up
    ```
 
-   Or via Docker:
+   Or via the Makefile:
    ```shell
-   go run ./cmd/migrate
+   GOOSE_DBSTRING="$DATABASE_URL" make migrate
    ```
 
 3. Use the `/v1/services` API to manage proxied services at runtime.
@@ -66,6 +66,9 @@ The forwarder supports two control sources, selected via `CONTROL_SOURCE`:
 | `TS_CONTROL_URL`         | No       | -       | Control server URL (e.g. self-hosted Headscale). |
 | `TS_STATE_DIR`           | No       | -       | Directory for persisting Tailscale state. |
 | `TS_EPHEMERAL`           | No       | `true`  | Set to `false` to persist the node in your tailnet. |
+| `LOG_LEVEL`              | No       | `info`  | Log level (`debug`, `info`, `warn`, `error`).       |
+| `LOG_FORMAT`             | No       | `json`  | Output format (`json` or `console`).                |
+| `LOG_CALLER`             | No       | `false` | Include caller file/line in log entries.            |
 
 ## API (postgres mode only)
 
@@ -109,6 +112,37 @@ CONNECTION_MAPPING_01=https:443:${{Web Server.RAILWAY_PRIVATE_DOMAIN}}:${{Web Se
 - Clients must connect with TLS for mappings configured with `https:`.
 - Your tailnet must have MagicDNS and HTTPS enabled.
 
+## Logging
+
+Uses [zerolog](https://github.com/rs/zerolog). JSON output by default; human-readable console with `LOG_FORMAT=console`.
+
+| Variable      | Default  | Description                           |
+|---------------|----------|---------------------------------------|
+| `LOG_LEVEL`   | `info`   | `debug`, `info`, `warn`, `error`, etc |
+| `LOG_FORMAT`  | `json`   | `json` or `console`                   |
+| `LOG_CALLER`  | `false`  | Add caller file/line to each entry    |
+
+## Graceful Shutdown
+
+On `SIGINT`/`SIGTERM`:
+
+1. HTTP server stops accepting new requests (10s timeout).
+2. Tailscale listeners close, new connections are rejected.
+3. Active TCP proxies drain with a 30s timeout.
+4. Tailscale server shuts down.
+
+Existing sessions are **not** interrupted when a service is removed or disabled; only new connections to that port are blocked.
+
+## Railway: One Forwarder per Environment
+
+Each Railway environment has its own private network. Deploy one forwarder **per environment**:
+
+- Environment A's forwarder exposes only Environment A's services.
+- Environment B's forwarder exposes only Environment B's services.
+- Add/update/delete services at runtime via `/v1/services` without redeploying.
+
+Do **not** use a single forwarder as a subnet router for multiple environments with overlapping IP ranges. If you need to route overlapping subnets between environments, see the [4via6 subnet routers](https://tailscale.com/kb/1019/subnets#4via6) documentation. This forwarder handles only explicit `source_port → target_addr:target_port` mappings.
+
 ## State Persistence
 
 By default, each container restart registers a new Tailscale machine. To maintain the same machine identity across restarts:
@@ -123,8 +157,7 @@ By default, each container restart registers a new Tailscale machine. To maintai
 ```
 .
 ├── cmd/
-│   ├── api/                 # App binary entrypoint
-│   └── migrate/             # Database migration tool
+│   └── api/                 # App binary entrypoint
 ├── internal/
 │   ├── app/                 # Dependency wiring and startup
 │   ├── config/              # Environment configuration

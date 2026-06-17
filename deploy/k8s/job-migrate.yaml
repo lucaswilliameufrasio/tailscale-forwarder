@@ -21,10 +21,9 @@ spec:
         - name: migrate
           image: ghcr.io/your-org/tailscale-forwarder:latest
           command:
-            - /usr/local/bin/goose
-            - -dir
-            - /migrations
-            - up
+            - sh
+            - -c
+            - goose -dir /migrations postgres "$DATABASE_URL" up
           envFrom:
             - configMapRef:
                 name: tailscale-forwarder-config
