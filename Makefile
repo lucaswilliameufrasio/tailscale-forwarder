@@ -1,6 +1,9 @@
 MIGRATIONS_DIR ?= ./database/migrations
 GOOSE_DRIVER ?= postgres
 
+DOTENV_DATABASE_URL := $(shell awk -F= '$$1 == "DATABASE_URL" { print substr($$0, index($$0, "=") + 1) }' .env 2>/dev/null)
+GOOSE_DBSTRING ?= $(or $(DATABASE_URL),$(DOTENV_DATABASE_URL))
+
 .PHONY: setup test format fmt lint ci coverage migrate-up migrate-down migrate-status migrate-create migrate-validate
 
 setup:
