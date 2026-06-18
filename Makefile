@@ -1,7 +1,7 @@
 MIGRATIONS_DIR ?= ./database/migrations
 GOOSE_DRIVER ?= postgres
 
-.PHONY: setup test format fmt lint migrate migrate-status migrate-create
+.PHONY: setup test format fmt lint ci coverage migrate-up migrate-down migrate-status migrate-create migrate-validate
 
 setup:
 	go mod download
@@ -23,11 +23,23 @@ fmt: format
 lint:
 	go tool golangci-lint run ./...
 
-migrate:
+ci: format lint test
+
+coverage:
+	go test ./... -coverprofile=coverage.out -covermode=atomic -count=1
+	go tool cover -func=coverage.out | tail -n 1
+
+migrate-up:
 	go tool goose -dir $(MIGRATIONS_DIR) $(GOOSE_DRIVER) "$(GOOSE_DBSTRING)" up
+
+migrate-down:
+	go tool goose -dir $(MIGRATIONS_DIR) $(GOOSE_DRIVER) "$(GOOSE_DBSTRING)" down
 
 migrate-status:
 	go tool goose -dir $(MIGRATIONS_DIR) $(GOOSE_DRIVER) "$(GOOSE_DBSTRING)" status
+
+migrate-validate:
+	go tool goose -dir $(MIGRATIONS_DIR) validate
 
 migrate-create:
 	@if [ -z "$(name)" ]; then echo "Usage: make migrate-create name=add_table"; exit 1; fi
