@@ -43,4 +43,4 @@ migrate-validate:
 
 migrate-create:
 	@if [ -z "$(name)" ]; then echo "Usage: make migrate-create name=add_table"; exit 1; fi
-	go tool goose -dir $(MIGRATIONS_DIR) $(GOOSE_DRIVER) "$(GOOSE_DBSTRING)" create $(name) sql
+	go tool goose -dir $(MIGRATIONS_DIR) create $(name) sql
