@@ -9,7 +9,7 @@ RUN go mod download
 RUN apk add --no-cache curl && \
     curl -fsSL \
       https://raw.githubusercontent.com/pressly/goose/master/install.sh | \
-      GOOSE_INSTALL=/src/.goose sh -s v3.26.0
+      GOOSE_INSTALL=/src/.goose sh -s v3.27.1
 
 COPY . .
 
