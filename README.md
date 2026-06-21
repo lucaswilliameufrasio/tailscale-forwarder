@@ -199,10 +199,14 @@ Do **not** use a single forwarder as a subnet router for multiple environments w
 
 By default, each container restart registers a new Tailscale machine. To maintain the same machine identity across restarts:
 
-1. Attach a persistent volume (e.g. at `/var/lib/tailscale`).
-2. Set `TS_STATE_DIR` to the volume mount path.
-3. Set `TS_EPHEMERAL=false`.
-4. Use a non-ephemeral Tailscale auth key.
+1. Set `TS_STATE_DIR=/tmp/tailscale` (writable by the nonroot user).
+2. Set `TS_EPHEMERAL=false`.
+3. Use a non-ephemeral Tailscale auth key.
+
+> **Note:** The container uses a nonroot user (`uid 65532`). If you attach a volume,
+> mount it at `/tmp/tailscale` and ensure Railway provisions it with the correct
+> permissions. Without a volume, the state is ephemeral and a new node registers
+> on each restart (requires a Reusable auth key).
 
 ## Architecture
 

@@ -13,14 +13,11 @@ RUN apk add --no-cache curl && \
 
 COPY . .
 
-RUN mkdir -p /var/lib/tailscale && chown 65532:65532 /var/lib/tailscale
-
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /bin/tailscale_fwdr -ldflags="-w -s" ./cmd/api
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /bin/migrate ./cmd/migrate
 
 FROM gcr.io/distroless/base-debian13:nonroot
 
-COPY --chown=65532:65532 --from=builder /var/lib/tailscale /var/lib/tailscale
 COPY --from=builder /bin/tailscale_fwdr /bin/tailscale_fwdr
 COPY --from=builder /bin/migrate /bin/migrate
 COPY --from=builder /src/database/migrations /migrations
