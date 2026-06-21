@@ -165,6 +165,27 @@ curl -s -X DELETE "$BASE/v1/services/<id>" -H "X-API-Key: $API_KEY"
 curl -s "$BASE/healthz"
 ```
 
+### Real-world example
+
+```shell
+export API_KEY=your-api-key
+export BASE=http://localhost:8080
+
+# Expose an HTTP service running on Railway
+curl -s -X POST "$BASE/v1/services" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: $API_KEY" \
+  -d '{"name":"payment-provider-simulator","source_port":8787,"target_addr":"payment-provider-simulator.railway.internal","target_port":8080,"enabled":true}' | jq
+
+# Access it from your local machine via Tailscale
+curl http://<forwarder-hostname>.tailnet.ts.net:8787/health
+# Or if it exposes an API:
+curl http://<forwarder-hostname>.tailnet.ts.net:8787/api/example
+```
+
+> `8787` é a porta que você usa no Tailscale.  
+> `payment-provider-simulator.railway.internal:8080` é o destino interno no Railway.
+
 In env mode all `/v1/*` endpoints return `503 Service Unavailable`.
 
 ## HTTPS Support
