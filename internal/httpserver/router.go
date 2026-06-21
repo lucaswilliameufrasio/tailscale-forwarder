@@ -19,13 +19,13 @@ func SetupRouter(provider proxies.Provider, r reconciler, mode string) {
 		inner := handlers.NewServiceHandler(provider)
 		h := handlers.NewReconcilingHandler(inner, r)
 
-		mux.HandleFunc("GET /v1/services", h.List)
-		mux.HandleFunc("POST /v1/services", h.Create)
-		mux.HandleFunc("GET /v1/services/{id}", h.Get)
-		mux.HandleFunc("PUT /v1/services/{id}", h.Update)
-		mux.HandleFunc("DELETE /v1/services/{id}", h.Delete)
+		mux.Handle("GET /v1/services", requireAPIKey(http.HandlerFunc(h.List)))
+		mux.Handle("POST /v1/services", requireAPIKey(http.HandlerFunc(h.Create)))
+		mux.Handle("GET /v1/services/{id}", requireAPIKey(http.HandlerFunc(h.Get)))
+		mux.Handle("PUT /v1/services/{id}", requireAPIKey(http.HandlerFunc(h.Update)))
+		mux.Handle("DELETE /v1/services/{id}", requireAPIKey(http.HandlerFunc(h.Delete)))
 	} else {
-		mux.HandleFunc("/v1/", handlers.DisabledHandler)
+		mux.Handle("/v1/", requireAPIKey(http.HandlerFunc(handlers.DisabledHandler)))
 	}
 
 	mux.HandleFunc("GET /healthz", handlers.Health)

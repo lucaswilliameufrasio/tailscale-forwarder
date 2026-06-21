@@ -85,6 +85,7 @@ The forwarder supports two control sources, selected via `CONTROL_SOURCE`:
 | `LOG_LEVEL`              | No       | `info`  | Log level (`debug`, `info`, `warn`, `error`).       |
 | `LOG_FORMAT`             | No       | `json`  | Output format (`json` or `console`).                |
 | `LOG_CALLER`             | No       | `false` | Include caller file/line in log entries.            |
+| `API_KEY`                | Only in postgres mode | -       | Required for `/v1/*` requests via `X-API-Key` header. |
 
 ## API (postgres mode only)
 
@@ -110,6 +111,41 @@ Base path: `/v1`
   "https": false,
   "enabled": true
 }
+```
+
+### Authentication
+
+All `/v1/*` requests require the `X-API-Key` header set to the value of `API_KEY`.
+
+### Examples
+
+```shell
+export API_KEY=your-api-key
+export BASE=http://localhost:8080
+
+# List services
+curl -s "$BASE/v1/services" -H "X-API-Key: $API_KEY" | jq
+
+# Create a service
+curl -s -X POST "$BASE/v1/services" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: $API_KEY" \
+  -d '{"name":"db","source_port":5432,"target_addr":"db.internal","target_port":5432,"enabled":true}' | jq
+
+# Get a service by ID
+curl -s "$BASE/v1/services/<id>" -H "X-API-Key: $API_KEY" | jq
+
+# Update a service
+curl -s -X PUT "$BASE/v1/services/<id>" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: $API_KEY" \
+  -d '{"target_port":5433}' | jq
+
+# Delete a service
+curl -s -X DELETE "$BASE/v1/services/<id>" -H "X-API-Key: $API_KEY"
+
+# Health check (no auth required)
+curl -s "$BASE/healthz"
 ```
 
 In env mode all `/v1/*` endpoints return `503 Service Unavailable`.

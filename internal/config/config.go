@@ -23,6 +23,7 @@ type config struct {
 
 	ControlSource string `env:"CONTROL_SOURCE" envDefault:"env"`
 	DatabaseURL   string `env:"DATABASE_URL"`
+	APIKey        string `env:"API_KEY"`
 }
 
 func Load() {
@@ -61,6 +62,10 @@ func Validate() []error {
 
 	if Cfg.ControlSource == "postgres" && Cfg.DatabaseURL == "" {
 		errs = append(errs, fmt.Errorf("DATABASE_URL is required when CONTROL_SOURCE=postgres"))
+	}
+
+	if Cfg.ControlSource == "postgres" && Cfg.APIKey == "" {
+		errs = append(errs, fmt.Errorf("API_KEY is required when CONTROL_SOURCE=postgres"))
 	}
 
 	return errs
