@@ -31,6 +31,9 @@ The forwarder supports two control sources, selected via `CONTROL_SOURCE`:
 
    The format is `[<Protocol>:]<Source Port>:<Target Host>:<Target Port>`.
 
+   - **Source Port**: porta no lado Tailscale (é por ela que você conecta).
+   - **Target Host + Target Port**: destino interno (Railway, VPC, etc).
+
    The optional `https:` protocol prefix enables TLS termination on the Tailscale side. If omitted, the listener is a plain TCP listener.
 
    You can set multiple mappings by incrementing the `CONNECTION_MAPPING_` prefix.
@@ -102,6 +105,15 @@ Base path: `/v1`
 
 ### Service request body
 
+| Field          | Description                                                      |
+|----------------|------------------------------------------------------------------|
+| `name`         | Identificador único do serviço.                                  |
+| `source_port`  | Porta no **lado Tailscale** — é por ela que você se conecta.     |
+| `target_addr`  | Endereço de destino na rede interna (ex: Railway private domain).|
+| `target_port`  | Porta de destino no `target_addr`.                               |
+| `https`        | Se `true`, termina TLS no Tailscale.                             |
+| `enabled`      | Se `false`, não abre listener.                                   |
+
 ```json
 {
   "name": "my-postgres",
@@ -112,6 +124,11 @@ Base path: `/v1`
   "enabled": true
 }
 ```
+
+> `source_port` é a porta que você acessa no hostname do forwarder via Tailscale.
+> `target_addr:target_port` é o destino interno (Railway, VPC, etc.).
+> Exemplo: `source_port=5432`, `target_addr=db.internal`, `target_port=5432`
+> → você conecta em `forwarder-hostname.tailnet.ts.net:5432` → chega em `db.internal:5432`.
 
 ### Authentication
 
