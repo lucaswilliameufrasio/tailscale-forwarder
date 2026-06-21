@@ -62,4 +62,4 @@
 
 Migrations use `goose` and are run as a Kubernetes Job before the Deployment.
 
-The Job runs `goose -dir /migrations postgres "$DATABASE_URL" up`. The `DATABASE_URL` value is read from the `tailscale-forwarder-secret` Secret.
+The Job only runs if `CONTROL_SOURCE=postgres`. It fails if `CONTROL_SOURCE=postgres` but `DATABASE_URL` is not set. Both values come from the ConfigMap and Secret respectively.

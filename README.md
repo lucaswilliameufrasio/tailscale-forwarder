@@ -54,6 +54,22 @@ The forwarder supports two control sources, selected via `CONTROL_SOURCE`:
 
 3. Use the `/v1/services` API to manage proxied services at runtime.
 
+## Quick Start (Development)
+
+1. Copy the example environment file:
+
+   ```shell
+   cp .env.example .env
+   ```
+
+2. Edit `.env` with your Tailscale auth key and other settings.
+
+3. Run the forwarder:
+
+   ```shell
+   go run ./cmd/api
+   ```
+
 ## Configuration
 
 | Environment Variable     | Required | Default | Description |

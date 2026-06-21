@@ -23,7 +23,7 @@ spec:
           command:
             - sh
             - -c
-            - goose -dir /migrations postgres "$DATABASE_URL" up
+            - if [ "$CONTROL_SOURCE" = "postgres" ]; then [ -n "$DATABASE_URL" ] || { echo "DATABASE_URL is required when CONTROL_SOURCE=postgres"; exit 1; }; goose -dir /migrations postgres "$DATABASE_URL" up; else echo "Skipping migrations: CONTROL_SOURCE=$CONTROL_SOURCE"; fi
           envFrom:
             - configMapRef:
                 name: tailscale-forwarder-config
