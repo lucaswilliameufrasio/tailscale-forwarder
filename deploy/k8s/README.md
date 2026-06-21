@@ -62,4 +62,4 @@
 
 Migrations use `goose` and are run as a Kubernetes Job before the Deployment.
 
-The Job only runs if `CONTROL_SOURCE=postgres`. It fails if `CONTROL_SOURCE=postgres` but `DATABASE_URL` is not set. Both values come from the ConfigMap and Secret respectively.
+The Job runs `/bin/migrate up` and skips if `CONTROL_SOURCE != postgres`. It fails if `CONTROL_SOURCE=postgres` but `DATABASE_URL` is not set. Both values come from the ConfigMap and Secret respectively.

@@ -14,11 +14,14 @@ RUN apk add --no-cache curl && \
 COPY . .
 
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /bin/tailscale_fwdr -ldflags="-w -s" ./cmd/api
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /bin/migrate ./cmd/migrate
 
-FROM alpine:3.21
+FROM gcr.io/distroless/base-debian13:nonroot
 
 COPY --from=builder /bin/tailscale_fwdr /bin/tailscale_fwdr
-COPY --from=builder /src/.goose/bin/goose /usr/local/bin/goose
+COPY --from=builder /bin/migrate /bin/migrate
 COPY --from=builder /src/database/migrations /migrations
+
+ENV GOOSE_MIGRATION_DIR=/migrations
 
 ENTRYPOINT ["/bin/tailscale_fwdr"]

@@ -44,12 +44,12 @@ The forwarder supports two control sources, selected via `CONTROL_SOURCE`:
 2. Run database migrations:
 
    ```shell
-   goose -dir database/migrations postgres "$DATABASE_URL" up
+   go run ./cmd/migrate up
    ```
 
    Or via the Makefile:
    ```shell
-   GOOSE_DBSTRING="$DATABASE_URL" make migrate
+   make migrate-up
    ```
 
 3. Use the `/v1/services` API to manage proxied services at runtime.
