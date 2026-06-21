@@ -15,7 +15,7 @@ COPY . .
 
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /bin/tailscale_fwdr -ldflags="-w -s" ./cmd/api
 
-FROM gcr.io/distroless/base-debian13:nonroot
+FROM alpine:3.21
 
 COPY --from=builder /bin/tailscale_fwdr /bin/tailscale_fwdr
 COPY --from=builder /src/.goose/bin/goose /usr/local/bin/goose
