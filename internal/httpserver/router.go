@@ -24,6 +24,8 @@ func newRouter(provider proxies.Provider, r handlers.Reconciler, mode, apiKey st
 	}
 
 	mux.HandleFunc("GET /healthz", handlers.Health(healthCheck))
+	mux.HandleFunc("GET /readyz", handlers.Health(healthCheck))
+	mux.HandleFunc("GET /livez", handlers.Live)
 
 	return withRequestID(mux)
 }

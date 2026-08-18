@@ -101,7 +101,9 @@ Base path: `/v1`
 | `GET`    | `/v1/services/{id}`  | Get a service by ID  |
 | `PUT`    | `/v1/services/{id}`  | Update a service     |
 | `DELETE` | `/v1/services/{id}`  | Delete a service     |
-| `GET`    | `/healthz`           | Health check         |
+| `GET`    | `/healthz`           | Health check (alias of `/readyz`) |
+| `GET`    | `/readyz`            | Readiness (Tailscale connected & healthy) |
+| `GET`    | `/livez`             | Liveness (process serving requests) |
 
 ### Service request body
 
@@ -175,8 +177,11 @@ Every error response uses a single envelope:
 > `PUT /v1/services/{id}` accepts a **partial** body: only the fields present in
 > the payload are updated (PATCH-like semantics).
 
-`GET /healthz` returns `200 {"status":"ok"}` while the Tailscale node is
-connected and healthy, and `503 {"status":"unhealthy"}` otherwise.
+`GET /readyz` (and its alias `/healthz`) returns `200 {"status":"ok"}` while
+the Tailscale node is connected and healthy, and `503 {"status":"unhealthy"}`
+otherwise. `GET /livez` always returns `200 {"status":"ok"}` while the process
+is running, regardless of backend readiness — use it for liveness probes and
+`/readyz` for readiness probes.
 
 ### Examples
 

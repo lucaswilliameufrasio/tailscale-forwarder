@@ -104,12 +104,24 @@ func TestRouterHealthCheck(t *testing.T) {
 	if w := doRequest(t, h, http.MethodGet, "/healthz", ""); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503 when health check fails, got %d", w.Code)
 	}
+	if w := doRequest(t, h, http.MethodGet, "/readyz", ""); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 for readyz when health check fails, got %d", w.Code)
+	}
+	if w := doRequest(t, h, http.MethodGet, "/livez", ""); w.Code != http.StatusOK {
+		t.Fatalf("expected 200 for livez regardless of readiness, got %d", w.Code)
+	}
 
 	healthy := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", "secret", func(context.Context) error {
 		return nil
 	})
 	if w := doRequest(t, healthy, http.MethodGet, "/healthz", ""); w.Code != http.StatusOK {
 		t.Fatalf("expected 200 when health check passes, got %d", w.Code)
+	}
+	if w := doRequest(t, healthy, http.MethodGet, "/readyz", ""); w.Code != http.StatusOK {
+		t.Fatalf("expected 200 for readyz when health check passes, got %d", w.Code)
+	}
+	if w := doRequest(t, healthy, http.MethodGet, "/livez", ""); w.Code != http.StatusOK {
+		t.Fatalf("expected 200 for livez, got %d", w.Code)
 	}
 }
 

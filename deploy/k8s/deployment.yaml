@@ -24,7 +24,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: tailscale-forwarder
-          image: ghcr.io/your-org/tailscale-forwarder:latest
+          image: ghcr.io/your-org/tailscale-forwarder:v1.0.0
           env:
             - name: TS_STATE_DIR
               value: /tmp/tailscale
@@ -55,13 +55,13 @@ spec:
               mountPath: /tmp
           livenessProbe:
             httpGet:
-              path: /healthz
+              path: /livez
               port: http
             initialDelaySeconds: 10
             periodSeconds: 15
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: http
             initialDelaySeconds: 5
             periodSeconds: 10

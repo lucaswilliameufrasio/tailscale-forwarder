@@ -12,6 +12,13 @@ type HealthResponse struct {
 	Status string `json:"status"`
 }
 
+// Live reports process liveness. It always returns 200 while the process is
+// running and serves requests, regardless of backend readiness.
+func Live(w http.ResponseWriter, _ *http.Request) {
+	WriteJSON(w, http.StatusOK, HealthResponse{Status: "ok"})
+}
+
+// Health reports readiness, delegating to healthCheck when provided.
 func Health(healthCheck HealthCheck) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if healthCheck != nil {
