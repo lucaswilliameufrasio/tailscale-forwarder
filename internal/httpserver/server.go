@@ -1,7 +1,6 @@
 package httpserver
 
 import (
-	"fmt"
 	"net/http"
 	"time"
 
@@ -10,9 +9,7 @@ import (
 	"github.com/lucaswilliameufrasio/tailscale-forwarder/pkg/logger"
 )
 
-func Start(provider proxies.Provider, r handlers.Reconciler, mode, apiKey string, healthCheck handlers.HealthCheck) *http.Server {
-	addr := fmt.Sprintf(":%d", 8080)
-
+func Start(addr string, provider proxies.Provider, r handlers.Reconciler, mode, apiKey string, healthCheck handlers.HealthCheck) *http.Server {
 	srv := &http.Server{
 		Addr:         addr,
 		Handler:      newRouter(provider, r, mode, apiKey, healthCheck),

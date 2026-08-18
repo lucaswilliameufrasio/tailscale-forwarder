@@ -16,8 +16,6 @@ import (
 	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/proxies/postgres"
 	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/tailscale"
 	"github.com/lucaswilliameufrasio/tailscale-forwarder/pkg/logger"
-
-	"tailscale.com/tsnet"
 )
 
 type App struct {
@@ -25,7 +23,9 @@ type App struct {
 	cancel context.CancelFunc
 	cfg    *config.Config
 
-	tsServer *tsnet.Server
+	startTailscale func(ctx context.Context, cfg *config.Config) (tailscale.Backend, error)
+
+	tsServer tailscale.Backend
 	lm       *tailscale.ListenerManager
 	provider proxies.Provider
 	closer   func()
@@ -41,14 +41,15 @@ func New() (*App, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	return &App{
-		ctx:    ctx,
-		cancel: cancel,
-		cfg:    cfg,
+		ctx:            ctx,
+		cancel:         cancel,
+		cfg:            cfg,
+		startTailscale: tailscale.StartServer,
 	}, nil
 }
 
 func (a *App) Run() error {
-	ts, err := tailscale.StartServer(a.ctx, a.cfg)
+	ts, err := a.startTailscale(a.ctx, a.cfg)
 	if err != nil {
 		return fmt.Errorf("start tailscale: %w", err)
 	}
@@ -93,7 +94,7 @@ func (a *App) Run() error {
 		return fmt.Errorf("initial reconcile: %w", err)
 	}
 
-	a.httpSrv = httpserver.Start(a.provider, a.lm, a.cfg.ControlSource, a.cfg.APIKey, tailscale.NewHealthChecker(ts).Healthy)
+	a.httpSrv = httpserver.Start(a.cfg.HTTPAddr, a.provider, a.lm, a.cfg.ControlSource, a.cfg.APIKey, tailscale.NewHealthChecker(ts).Healthy)
 
 	return nil
 }

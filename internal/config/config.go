@@ -22,6 +22,8 @@ type Config struct {
 	ControlSource string `env:"CONTROL_SOURCE" envDefault:"env"`
 	DatabaseURL   string `env:"DATABASE_URL"`
 	APIKey        string `env:"API_KEY"`
+
+	HTTPAddr string `env:"HTTP_ADDR" envDefault:":8080"`
 }
 
 func Load() (*Config, error) {

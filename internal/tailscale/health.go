@@ -3,19 +3,28 @@ package tailscale
 import (
 	"context"
 	"fmt"
+	"net"
 	"strings"
 
-	"tailscale.com/tsnet"
+	"tailscale.com/client/local"
 )
 
 const backendRunning = "Running"
 
-// HealthChecker reports the liveness of the embedded tailscale node.
-type HealthChecker struct {
-	ts *tsnet.Server
+// Backend is the subset of tsnet.Server that the forwarder depends on.
+type Backend interface {
+	Close() error
+	Listen(network, addr string) (net.Listener, error)
+	ListenTLS(network, addr string) (net.Listener, error)
+	LocalClient() (*local.Client, error)
 }
 
-func NewHealthChecker(ts *tsnet.Server) *HealthChecker {
+// HealthChecker reports the liveness of the embedded tailscale node.
+type HealthChecker struct {
+	ts Backend
+}
+
+func NewHealthChecker(ts Backend) *HealthChecker {
 	return &HealthChecker{ts: ts}
 }
 

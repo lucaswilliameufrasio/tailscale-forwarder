@@ -10,7 +10,7 @@ import (
 	"tailscale.com/tsnet"
 )
 
-func StartServer(ctx context.Context, cfg *config.Config) (*tsnet.Server, error) {
+func StartServer(ctx context.Context, cfg *config.Config) (Backend, error) {
 	ts := &tsnet.Server{
 		Hostname:     cfg.TSHostname,
 		AuthKey:      cfg.TSAuthKey,
