@@ -7,6 +7,7 @@ on:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  IMAGE_REF: ghcr.io/${{ github.repository }}:${{ github.event.release.tag_name }}
 
 jobs:
   build:
@@ -45,7 +46,7 @@ jobs:
 
       - name: Save image to tarball
         env:
-          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.event.release.tag_name }}
+          IMAGE: ${{ env.IMAGE_REF }}
           IMAGE_TAR: ${{ github.workspace }}/image.tar
         run: |
           LOWER_IMAGE=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
@@ -75,16 +76,18 @@ jobs:
 
       - name: Sign image
         env:
-          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.event.release.tag_name }}
+          IMAGE: ${{ env.IMAGE_REF }}
         run: |
-          cosign sign --yes "$IMAGE"
+          LOWER_IMAGE=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
+          cosign sign --yes "$LOWER_IMAGE"
 
       - name: Verify signature
         env:
-          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.event.release.tag_name }}
+          IMAGE: ${{ env.IMAGE_REF }}
         run: |
+          LOWER_IMAGE=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
           cosign verify \
             --insecure-ignore-tlog \
             --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/ghcr-publish.yml@refs/tags/${{ github.event.release.tag_name }}" \
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-            "$IMAGE"
+            "$LOWER_IMAGE"
