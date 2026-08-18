@@ -82,4 +82,8 @@ jobs:
         env:
           IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.event.release.tag_name }}
         run: |
-          cosign verify --insecure-ignore-tlog "$IMAGE"
+          cosign verify \
+            --insecure-ignore-tlog \
+            --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/ghcr-publish.yml@refs/tags/${{ github.event.release.tag_name }}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$IMAGE"
