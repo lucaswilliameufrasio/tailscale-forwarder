@@ -4,7 +4,14 @@ run:
 linters:
   default: none
   enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - ineffassign
+    - unused
     - revive
+    - gosec
+    - usestdlibvars
   exclusions:
     generated: lax
     presets:

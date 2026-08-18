@@ -11,10 +11,11 @@ const (
 )
 
 var (
-	// validation errors
-	errNameRequired      = errors.New("name is required")
-	errTargetAddrInvalid = errors.New("invalid target address")
-	errSourcePortInUse   = errors.New("source port already in use")
+	// ErrNotFound marks a resource that does not exist.
+	ErrNotFound = errors.New("not found")
+
+	// ErrSourcePortInUse marks a duplicate source_port conflict.
+	ErrSourcePortInUse = errors.New("source port already in use")
 
 	// parsing errors (envprovider)
 	errInvalidConnectionMapping = errors.New("invalid connection mapping")

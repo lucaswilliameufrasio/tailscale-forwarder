@@ -11,7 +11,8 @@ import (
 func Forward(sourceConn net.Conn, targetAddr string, targetPort int) error {
 	defer sourceConn.Close()
 
-	targetConn, err := net.Dial("tcp", net.JoinHostPort(targetAddr, fmt.Sprintf("%d", targetPort)))
+	dialer := net.Dialer{Timeout: dialTimeout}
+	targetConn, err := dialer.Dial("tcp", net.JoinHostPort(targetAddr, fmt.Sprintf("%d", targetPort)))
 	if err != nil {
 		return fmt.Errorf("failed to dial target: %w", err)
 	}
@@ -19,8 +20,8 @@ func Forward(sourceConn net.Conn, targetAddr string, targetPort int) error {
 	defer targetConn.Close()
 
 	if tcpConn, ok := targetConn.(*net.TCPConn); ok {
-		tcpConn.SetKeepAlive(true)
-		tcpConn.SetKeepAlivePeriod(30 * time.Second)
+		_ = tcpConn.SetKeepAlive(true)
+		_ = tcpConn.SetKeepAlivePeriod(30 * time.Second)
 	}
 
 	once := sync.Once{}
@@ -44,7 +45,8 @@ func Forward(sourceConn net.Conn, targetAddr string, targetPort int) error {
 		defer wg.Done()
 		defer closeBoth()
 
-		if _, err := io.Copy(dst, src); err != nil && !isExpectedCopyError(err) {
+		buf := make([]byte, copyBufferSize)
+		if _, err := io.CopyBuffer(dst, src, buf); err != nil && !isExpectedCopyError(err) {
 			errOnce.Do(func() { copyErr = err })
 		}
 	}

@@ -132,7 +132,51 @@ Base path: `/v1`
 
 ### Authentication
 
-All `/v1/*` requests require the `X-API-Key` header set to the value of `API_KEY`.
+All `/v1/*` requests require the `X-API-Key` header set to the value of `API_KEY`. The comparison is constant-time.
+
+### Error format
+
+Every error response uses a single envelope:
+
+```json
+{
+  "message": "source port already in use",
+  "error_code": "SOURCE_PORT_IN_USE",
+  "extra": {
+    "source_port": 5432
+  }
+}
+```
+
+- `message`: human-readable description of what happened.
+- `error_code`: stable string for programmatic handling. Specific behaviors have specific codes.
+- `extra`: optional contextual data (omitted when absent).
+
+**Base codes**
+
+| `error_code` | HTTP | When it occurs |
+|---|---|---|
+| `INVALID_PARAMETERS` | 422 | Invalid payload; `extra.validation_errors` lists `{ "key", "message" }` per field |
+| `UNAUTHORIZED` | 401 | Generic auth failure |
+| `MISSING_API_KEY` | 401 | `X-API-Key` header absent |
+| `INVALID_API_KEY` | 401 | `X-API-Key` header does not match `API_KEY` |
+| `NOT_FOUND` | 404 | Generic missing resource |
+| `CONFLICT` | 409 | Generic state conflict |
+
+**Module-specific codes**
+
+| `error_code` | HTTP | When it occurs |
+|---|---|---|
+| `SERVICE_NOT_FOUND` | 404 | Service id does not exist (`extra.service_id`) |
+| `SOURCE_PORT_IN_USE` | 409 | `source_port` is already used by another service (`extra.source_port`) |
+| `RECONCILE_FAILED` | 500 | Service was persisted but listeners could not be reconciled |
+| `SERVICE_UNAVAILABLE` | 503 | Management API disabled (`CONTROL_SOURCE=env`) |
+
+> `PUT /v1/services/{id}` accepts a **partial** body: only the fields present in
+> the payload are updated (PATCH-like semantics).
+
+`GET /healthz` returns `200 {"status":"ok"}` while the Tailscale node is
+connected and healthy, and `503 {"status":"unhealthy"}` otherwise.
 
 ### Examples
 

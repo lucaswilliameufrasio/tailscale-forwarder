@@ -10,12 +10,12 @@ import (
 	"syscall"
 	"time"
 
-	"main/internal/config"
-	"main/internal/httpserver"
-	"main/internal/proxies"
-	"main/internal/proxies/postgres"
-	"main/internal/tailscale"
-	"main/pkg/logger"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/config"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/httpserver"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/proxies"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/proxies/postgres"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/tailscale"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/pkg/logger"
 
 	"tailscale.com/tsnet"
 )
@@ -23,65 +23,77 @@ import (
 type App struct {
 	ctx    context.Context
 	cancel context.CancelFunc
+	cfg    *config.Config
 
 	tsServer *tsnet.Server
 	lm       *tailscale.ListenerManager
 	provider proxies.Provider
+	closer   func()
 	httpSrv  *http.Server
 }
 
 func New() (*App, error) {
-	config.Load()
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, fmt.Errorf("load config: %w", err)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 
 	return &App{
 		ctx:    ctx,
 		cancel: cancel,
+		cfg:    cfg,
 	}, nil
 }
 
 func (a *App) Run() error {
-	ts, err := tailscale.StartServer(a.ctx)
+	ts, err := tailscale.StartServer(a.ctx, a.cfg)
 	if err != nil {
 		return fmt.Errorf("start tailscale: %w", err)
 	}
 	a.tsServer = ts
 
 	logger.Stdout.Info().
-		Str("ts-hostname", config.Cfg.TSHostname).
-		Str("control-source", config.Cfg.ControlSource).
+		Str("ts-hostname", a.cfg.TSHostname).
+		Str("control-source", a.cfg.ControlSource).
 		Msg("starting tailscale forwarder")
 
 	a.lm = tailscale.NewListenerManager(ts)
 
-	switch config.Cfg.ControlSource {
+	switch a.cfg.ControlSource {
 	case "env":
 		provider, err := proxies.NewEnvProvider()
 		if err != nil {
+			ts.Close()
 			return fmt.Errorf("env provider: %w", err)
 		}
 		a.provider = provider
 	case "postgres":
-		provider, err := postgres.NewRepository(a.ctx, config.Cfg.DatabaseURL)
+		provider, err := postgres.NewRepository(a.ctx, a.cfg.DatabaseURL)
 		if err != nil {
+			ts.Close()
 			return fmt.Errorf("postgres repository: %w", err)
 		}
 		a.provider = provider
+		a.closer = provider.Close
 	default:
-		return fmt.Errorf("unknown control source: %s", config.Cfg.ControlSource)
+		ts.Close()
+		return fmt.Errorf("unknown control source: %s", a.cfg.ControlSource)
 	}
 
 	services, err := a.provider.List(a.ctx)
 	if err != nil {
+		a.cleanup()
 		return fmt.Errorf("list initial services: %w", err)
 	}
 
 	if err := a.lm.Reconcile(a.ctx, services); err != nil {
+		a.cleanup()
 		return fmt.Errorf("initial reconcile: %w", err)
 	}
 
-	a.httpSrv = httpserver.Start(a.provider, a.lm, config.Cfg.ControlSource)
+	a.httpSrv = httpserver.Start(a.provider, a.lm, a.cfg.ControlSource, a.cfg.APIKey, tailscale.NewHealthChecker(ts).Healthy)
 
 	return nil
 }
@@ -107,12 +119,18 @@ func (a *App) Shutdown() {
 			defer wg.Done()
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			a.httpSrv.Shutdown(shutdownCtx)
+			if err := a.httpSrv.Shutdown(shutdownCtx); err != nil {
+				logger.Stderr.Error().Err(err).Msg("http server shutdown")
+			}
 		}()
 	}
 
 	if a.lm != nil {
 		a.lm.StopAll(30 * time.Second)
+	}
+
+	if a.closer != nil {
+		a.closer()
 	}
 
 	if a.tsServer != nil {
@@ -121,4 +139,13 @@ func (a *App) Shutdown() {
 
 	wg.Wait()
 	logger.Stdout.Info().Msg("shutdown complete")
+}
+
+func (a *App) cleanup() {
+	if a.closer != nil {
+		a.closer()
+	}
+	if a.tsServer != nil {
+		a.tsServer.Close()
+	}
 }

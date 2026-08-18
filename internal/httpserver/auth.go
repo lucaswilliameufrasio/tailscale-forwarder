@@ -1,23 +1,21 @@
 package httpserver
 
 import (
-	"encoding/json"
+	"crypto/subtle"
 	"net/http"
 
-	"main/internal/config"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/httpserver/handlers"
 )
 
-type authError struct {
-	Error string `json:"error"`
-}
-
-func requireAPIKey(next http.Handler) http.Handler {
+func requireAPIKey(apiKey string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := r.Header.Get("X-API-Key")
-		if key == "" || key != config.Cfg.APIKey {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			json.NewEncoder(w).Encode(authError{Error: "missing or invalid X-API-Key"})
+		if key == "" {
+			handlers.WriteError(w, http.StatusUnauthorized, handlers.CodeMissingAPIKey, "missing X-API-Key header")
+			return
+		}
+		if subtle.ConstantTimeCompare([]byte(key), []byte(apiKey)) != 1 {
+			handlers.WriteError(w, http.StatusUnauthorized, handlers.CodeInvalidAPIKey, "invalid API key")
 			return
 		}
 		next.ServeHTTP(w, r)

@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"strings"
 	"testing"
 )
 
@@ -15,8 +17,6 @@ func TestValidate(t *testing.T) {
 		{
 			name:    "env source no db",
 			source:  "env",
-			dbURL:   "",
-			apiKey:  "",
 			wantErr: false,
 		},
 		{
@@ -30,39 +30,30 @@ func TestValidate(t *testing.T) {
 			name:    "postgres source missing api key",
 			source:  "postgres",
 			dbURL:   "postgres://localhost:5432/test",
-			apiKey:  "",
 			wantErr: true,
 		},
 		{
 			name:    "postgres source missing db",
 			source:  "postgres",
-			dbURL:   "",
 			apiKey:  "secret",
 			wantErr: true,
 		},
 		{
 			name:    "invalid source",
 			source:  "invalid",
-			dbURL:   "",
-			apiKey:  "",
-			wantErr: true,
-		},
-		{
-			name:    "empty source defaults to env",
-			source:  "",
-			dbURL:   "",
-			apiKey:  "",
 			wantErr: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			Cfg.ControlSource = tt.source
-			Cfg.DatabaseURL = tt.dbURL
-			Cfg.APIKey = tt.apiKey
+			c := Config{
+				ControlSource: tt.source,
+				DatabaseURL:   tt.dbURL,
+				APIKey:        tt.apiKey,
+			}
 
-			errs := Validate()
+			errs := c.Validate()
 
 			if tt.wantErr && len(errs) == 0 {
 				t.Fatal("expected validation errors, got none")
@@ -72,4 +63,89 @@ func TestValidate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLoad(t *testing.T) {
+	setRequiredEnv := func(t *testing.T, hostname string) {
+		t.Helper()
+		t.Setenv("TS_HOSTNAME", hostname)
+		t.Setenv("TS_AUTHKEY", "tskey-test")
+	}
+
+	t.Run("valid configuration", func(t *testing.T) {
+		setRequiredEnv(t, "My Forwarder")
+		t.Setenv("CONTROL_SOURCE", "env")
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		if cfg.TSHostname != "my-forwarder" {
+			t.Fatalf("expected sanitized hostname my-forwarder, got %q", cfg.TSHostname)
+		}
+	})
+
+	t.Run("missing auth key", func(t *testing.T) {
+		t.Setenv("TS_HOSTNAME", "my-forwarder")
+
+		prev, had := os.LookupEnv("TS_AUTHKEY")
+		os.Unsetenv("TS_AUTHKEY")
+		defer func() {
+			if had {
+				os.Setenv("TS_AUTHKEY", prev)
+			}
+		}()
+
+		_, err := Load()
+		if err == nil {
+			t.Fatal("expected error for missing TS_AUTHKEY")
+		}
+	})
+
+	t.Run("invalid hostname", func(t *testing.T) {
+		setRequiredEnv(t, "!!!")
+		_, err := Load()
+		if err == nil {
+			t.Fatal("expected error for invalid hostname")
+		}
+	})
+
+	t.Run("postgres requires database url", func(t *testing.T) {
+		setRequiredEnv(t, "my-forwarder")
+		t.Setenv("CONTROL_SOURCE", "postgres")
+		t.Setenv("DATABASE_URL", "")
+		t.Setenv("API_KEY", "secret")
+
+		_, err := Load()
+		if err == nil {
+			t.Fatal("expected error for missing DATABASE_URL")
+		}
+	})
+
+	t.Run("postgres requires api key", func(t *testing.T) {
+		setRequiredEnv(t, "my-forwarder")
+		t.Setenv("CONTROL_SOURCE", "postgres")
+		t.Setenv("DATABASE_URL", "postgres://localhost:5432/test")
+		t.Setenv("API_KEY", "")
+
+		_, err := Load()
+		if err == nil {
+			t.Fatal("expected error for missing API_KEY")
+		}
+	})
+
+	t.Run("postgres valid", func(t *testing.T) {
+		setRequiredEnv(t, "my-forwarder")
+		t.Setenv("CONTROL_SOURCE", "postgres")
+		t.Setenv("DATABASE_URL", "postgres://localhost:5432/test")
+		t.Setenv("API_KEY", "secret")
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		if !strings.HasPrefix(cfg.DatabaseURL, "postgres://") {
+			t.Fatalf("unexpected DATABASE_URL %q", cfg.DatabaseURL)
+		}
+	})
 }

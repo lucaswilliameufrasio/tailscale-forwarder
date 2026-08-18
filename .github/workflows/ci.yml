@@ -17,7 +17,37 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - run: go test ./...
-      - run: go build ./...
+
+      - name: Format
+        run: test -z "$(go tool gofumpt -l .)"
+
+      - name: Lint
+        run: go tool golangci-lint run ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test (race + coverage)
+        run: go tool gotestsum --junitfile report.xml --format testname -- -race -coverprofile=coverage.out ./...
+
       - name: Validate migrations
         run: go tool goose -dir ./database/migrations validate
+
+      - name: Vulnerability scan
+        run: go tool govulncheck ./...
+
+      - name: Coverage summary
+        run: go tool cover -func=coverage.out | tail -n 1
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage
+          path: coverage.out
+
+      - name: Upload test report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: junit-report
+          path: report.xml
+          if-no-files-found: error

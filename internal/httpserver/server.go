@@ -5,20 +5,17 @@ import (
 	"net/http"
 	"time"
 
-	"main/internal/proxies"
-	"main/pkg/logger"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/httpserver/handlers"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/proxies"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/pkg/logger"
 )
 
-var mux *http.ServeMux
-
-func Start(provider proxies.Provider, r reconciler, mode string) *http.Server {
-	SetupRouter(provider, r, mode)
-
+func Start(provider proxies.Provider, r handlers.Reconciler, mode, apiKey string, healthCheck handlers.HealthCheck) *http.Server {
 	addr := fmt.Sprintf(":%d", 8080)
 
 	srv := &http.Server{
 		Addr:         addr,
-		Handler:      mux,
+		Handler:      newRouter(provider, r, mode, apiKey, healthCheck),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
 		IdleTimeout:  60 * time.Second,

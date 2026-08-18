@@ -3,11 +3,14 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
-	"strings"
 
-	"main/internal/proxies"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/proxies"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/pkg/logger"
 )
+
+const maxRequestBodyBytes = 1 << 20 // 1 MiB
 
 type ServiceHandler struct {
 	provider proxies.Provider
@@ -35,24 +38,11 @@ type updateServiceRequest struct {
 	Enabled    *bool   `json:"enabled"`
 }
 
-type apiError struct {
-	Error string `json:"error"`
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
-}
-
-func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, apiError{Error: msg})
-}
-
 func (h *ServiceHandler) List(w http.ResponseWriter, r *http.Request) {
 	services, err := h.provider.List(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		logger.Stderr.Error().Err(err).Msg("list services")
+		WriteError(w, http.StatusInternalServerError, CodeUnexpected, "failed to list services")
 		return
 	}
 
@@ -60,39 +50,39 @@ func (h *ServiceHandler) List(w http.ResponseWriter, r *http.Request) {
 		services = []proxies.Service{}
 	}
 
-	writeJSON(w, http.StatusOK, services)
+	WriteJSON(w, http.StatusOK, services)
 }
 
 func (h *ServiceHandler) Get(w http.ResponseWriter, r *http.Request) {
-	id := extractID(r.URL.Path, "/v1/services/")
-	if id == "" {
-		writeError(w, http.StatusBadRequest, "missing service id")
-		return
-	}
+	id := r.PathValue("id")
 
 	svc, err := h.provider.Get(r.Context(), id)
 	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			writeError(w, http.StatusNotFound, err.Error())
+		if errors.Is(err, proxies.ErrNotFound) {
+			WriteErrorExtra(w, http.StatusNotFound, CodeServiceNotFound, "service not found", map[string]any{"service_id": id})
 			return
 		}
-		writeError(w, http.StatusInternalServerError, err.Error())
+		logger.Stderr.Error().Err(err).Str("service_id", id).Msg("get service")
+		WriteError(w, http.StatusInternalServerError, CodeUnexpected, "failed to get service")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, svc)
+	WriteJSON(w, http.StatusOK, svc)
 }
 
 func (h *ServiceHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var req createServiceRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json body")
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeValidationErrors(w, proxies.ValidationErrors{
+			{Key: "body", Message: "invalid json body"},
+		})
 		return
 	}
 
 	existing, err := h.provider.List(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		logger.Stderr.Error().Err(err).Msg("list services for create")
+		WriteError(w, http.StatusInternalServerError, CodeUnexpected, "failed to create service")
 		return
 	}
 
@@ -111,35 +101,43 @@ func (h *ServiceHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := proxies.ValidateService(svc, ports); err != nil {
-		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		if errors.Is(err, proxies.ErrSourcePortInUse) {
+			WriteErrorExtra(w, http.StatusConflict, CodeSourcePortInUse, "source port already in use", map[string]any{"source_port": svc.SourcePort})
+			return
+		}
+		writeValidationErrors(w, err)
 		return
 	}
 
 	created, err := h.provider.Create(r.Context(), svc)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		if errors.Is(err, proxies.ErrSourcePortInUse) {
+			WriteErrorExtra(w, http.StatusConflict, CodeSourcePortInUse, "source port already in use", map[string]any{"source_port": svc.SourcePort})
+			return
+		}
+		logger.Stderr.Error().Err(err).Msg("create service")
+		WriteError(w, http.StatusInternalServerError, CodeUnexpected, "failed to create service")
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, created)
+	WriteJSON(w, http.StatusCreated, created)
 }
 
 func (h *ServiceHandler) Update(w http.ResponseWriter, r *http.Request) {
-	id := extractID(r.URL.Path, "/v1/services/")
-	if id == "" {
-		writeError(w, http.StatusBadRequest, "missing service id")
-		return
-	}
+	id := r.PathValue("id")
 
 	var req updateServiceRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json body")
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeValidationErrors(w, proxies.ValidationErrors{
+			{Key: "body", Message: "invalid json body"},
+		})
 		return
 	}
 
 	existing, err := h.provider.List(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		logger.Stderr.Error().Err(err).Msg("list services for update")
+		WriteError(w, http.StatusInternalServerError, CodeUnexpected, "failed to update service")
 		return
 	}
 
@@ -156,7 +154,7 @@ func (h *ServiceHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !found {
-		writeError(w, http.StatusNotFound, "service not found")
+		WriteErrorExtra(w, http.StatusNotFound, CodeServiceNotFound, "service not found", map[string]any{"service_id": id})
 		return
 	}
 
@@ -180,61 +178,69 @@ func (h *ServiceHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := proxies.ValidateService(current, ports); err != nil {
-		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		if errors.Is(err, proxies.ErrSourcePortInUse) {
+			WriteErrorExtra(w, http.StatusConflict, CodeSourcePortInUse, "source port already in use", map[string]any{"source_port": current.SourcePort})
+			return
+		}
+		writeValidationErrors(w, err)
 		return
 	}
 
 	updated, err := h.provider.Update(r.Context(), current)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		if errors.Is(err, proxies.ErrSourcePortInUse) {
+			WriteErrorExtra(w, http.StatusConflict, CodeSourcePortInUse, "source port already in use", map[string]any{"source_port": current.SourcePort})
+			return
+		}
+		if errors.Is(err, proxies.ErrNotFound) {
+			WriteErrorExtra(w, http.StatusNotFound, CodeServiceNotFound, "service not found", map[string]any{"service_id": id})
+			return
+		}
+		logger.Stderr.Error().Err(err).Str("service_id", id).Msg("update service")
+		WriteError(w, http.StatusInternalServerError, CodeUnexpected, "failed to update service")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, updated)
+	WriteJSON(w, http.StatusOK, updated)
 }
 
 func (h *ServiceHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	id := extractID(r.URL.Path, "/v1/services/")
-	if id == "" {
-		writeError(w, http.StatusBadRequest, "missing service id")
-		return
-	}
+	id := r.PathValue("id")
 
 	if err := h.provider.Delete(r.Context(), id); err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			writeError(w, http.StatusNotFound, err.Error())
+		if errors.Is(err, proxies.ErrNotFound) {
+			WriteErrorExtra(w, http.StatusNotFound, CodeServiceNotFound, "service not found", map[string]any{"service_id": id})
 			return
 		}
-		writeError(w, http.StatusInternalServerError, err.Error())
+		logger.Stderr.Error().Err(err).Str("service_id", id).Msg("delete service")
+		WriteError(w, http.StatusInternalServerError, CodeUnexpected, "failed to delete service")
 		return
 	}
 
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func extractID(path, prefix string) string {
-	id := strings.TrimPrefix(path, prefix)
-	id = strings.TrimSuffix(id, "/")
-	if id == "" || strings.Contains(id, "/") {
-		return ""
-	}
-	return id
-}
-
 func DisabledHandler(w http.ResponseWriter, _ *http.Request) {
-	writeError(w, http.StatusServiceUnavailable, "management API is only available when CONTROL_SOURCE=postgres")
+	WriteError(w, http.StatusServiceUnavailable, CodeServiceUnavailable, "management API is only available when CONTROL_SOURCE=postgres")
 }
 
-type reconciler interface {
+func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
+	defer r.Body.Close()
+	return json.NewDecoder(r.Body).Decode(dst)
+}
+
+// Reconciler applies a set of services to the live listeners after writes.
+type Reconciler interface {
 	Reconcile(ctx context.Context, services []proxies.Service) error
 }
 
 type ReconcilingHandler struct {
 	inner     *ServiceHandler
-	reconcile reconciler
+	reconcile Reconciler
 }
 
-func NewReconcilingHandler(inner *ServiceHandler, r reconciler) *ReconcilingHandler {
+func NewReconcilingHandler(inner *ServiceHandler, r Reconciler) *ReconcilingHandler {
 	return &ReconcilingHandler{inner: inner, reconcile: r}
 }
 
@@ -247,24 +253,56 @@ func (h *ReconcilingHandler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ReconcilingHandler) Create(w http.ResponseWriter, r *http.Request) {
-	h.inner.Create(w, r)
-	h.reconcileAfterWrite(r)
+	rec := newBufferedResponseWriter()
+	h.inner.Create(rec, r)
+	if !rec.success() {
+		rec.commit(w)
+		return
+	}
+	if err := h.reconcileAfterWrite(r); err != nil {
+		h.writeReconcileError(w, err)
+		return
+	}
+	rec.commit(w)
 }
 
 func (h *ReconcilingHandler) Update(w http.ResponseWriter, r *http.Request) {
-	h.inner.Update(w, r)
-	h.reconcileAfterWrite(r)
+	rec := newBufferedResponseWriter()
+	h.inner.Update(rec, r)
+	if !rec.success() {
+		rec.commit(w)
+		return
+	}
+	if err := h.reconcileAfterWrite(r); err != nil {
+		h.writeReconcileError(w, err)
+		return
+	}
+	rec.commit(w)
 }
 
 func (h *ReconcilingHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	h.inner.Delete(w, r)
-	h.reconcileAfterWrite(r)
-}
-
-func (h *ReconcilingHandler) reconcileAfterWrite(r *http.Request) {
-	services, err := h.inner.provider.List(r.Context())
-	if err != nil {
+	rec := newBufferedResponseWriter()
+	h.inner.Delete(rec, r)
+	if !rec.success() {
+		rec.commit(w)
 		return
 	}
-	h.reconcile.Reconcile(r.Context(), services)
+	if err := h.reconcileAfterWrite(r); err != nil {
+		h.writeReconcileError(w, err)
+		return
+	}
+	rec.commit(w)
+}
+
+func (h *ReconcilingHandler) reconcileAfterWrite(r *http.Request) error {
+	services, err := h.inner.provider.List(r.Context())
+	if err != nil {
+		return err
+	}
+	return h.reconcile.Reconcile(r.Context(), services)
+}
+
+func (h *ReconcilingHandler) writeReconcileError(w http.ResponseWriter, err error) {
+	logger.Stderr.Error().Err(err).Msg("reconcile listeners after write")
+	WriteError(w, http.StatusInternalServerError, CodeReconcileFailed, "service updated but listeners could not be reconciled")
 }

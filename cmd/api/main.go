@@ -3,8 +3,8 @@ package main
 import (
 	"os"
 
-	"main/internal/app"
-	"main/pkg/logger"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/app"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/pkg/logger"
 )
 
 func main() {

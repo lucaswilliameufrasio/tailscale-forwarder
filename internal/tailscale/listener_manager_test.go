@@ -3,11 +3,10 @@ package tailscale
 import (
 	"context"
 	"net"
-	"sync"
 	"sync/atomic"
 	"testing"
 
-	"main/internal/proxies"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/proxies"
 )
 
 type fakeTSListener struct {
@@ -24,7 +23,6 @@ func (l *fakeTSListener) Close() error {
 }
 
 type fakeTS struct {
-	mu     sync.Mutex
 	opened int32
 	closed int32
 }

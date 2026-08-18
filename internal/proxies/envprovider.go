@@ -8,8 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/caarlos0/env/v11"
 )
 
 type mappingEnv struct {
@@ -24,15 +22,6 @@ type EnvProvider struct {
 }
 
 func NewEnvProvider() (*EnvProvider, error) {
-	var cfg struct {
-		TSHostname string `env:"TS_HOSTNAME,required"`
-		TSAuthKey  string `env:"TS_AUTHKEY,required"`
-	}
-
-	if err := env.Parse(&cfg); err != nil {
-		return nil, fmt.Errorf("parse env: %w", err)
-	}
-
 	mappings, err := parseConnectionMappings("CONNECTION_MAPPING_", os.Environ())
 	if err != nil {
 		return nil, err
@@ -68,7 +57,7 @@ func (p *EnvProvider) Get(_ context.Context, id string) (Service, error) {
 			return s, nil
 		}
 	}
-	return Service{}, fmt.Errorf("service %q not found", id)
+	return Service{}, fmt.Errorf("service %q: %w", id, ErrNotFound)
 }
 
 func (p *EnvProvider) Create(_ context.Context, _ Service) (Service, error) {

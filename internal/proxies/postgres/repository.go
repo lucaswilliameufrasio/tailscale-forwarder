@@ -2,17 +2,25 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
-	"main/internal/proxies"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/proxies"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Repository struct {
-	pool *pgxpool.Pool
+	pool poolQuerier
+}
+
+type poolQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
 func NewRepository(ctx context.Context, databaseURL string) (*Repository, error) {
@@ -25,11 +33,17 @@ func NewRepository(ctx context.Context, databaseURL string) (*Repository, error)
 		return nil, fmt.Errorf("ping: %w", err)
 	}
 
-	return &Repository{pool: pool}, nil
+	return newRepository(pool), nil
+}
+
+func newRepository(pool poolQuerier) *Repository {
+	return &Repository{pool: pool}
 }
 
 func (r *Repository) Close() {
-	r.pool.Close()
+	if c, ok := r.pool.(interface{ Close() }); ok {
+		c.Close()
+	}
 }
 
 func (r *Repository) List(ctx context.Context) ([]proxies.Service, error) {
@@ -68,7 +82,7 @@ func (r *Repository) Get(ctx context.Context, id string) (proxies.Service, error
 	`, id).Scan(&s.ID, &s.Name, &s.SourcePort, &s.TargetAddr, &s.TargetPort, &s.HTTPS, &s.Enabled, &s.CreatedAt, &s.UpdatedAt)
 
 	if err == pgx.ErrNoRows {
-		return proxies.Service{}, fmt.Errorf("service %q not found", id)
+		return proxies.Service{}, fmt.Errorf("service %q: %w", id, proxies.ErrNotFound)
 	}
 
 	if err != nil {
@@ -90,6 +104,9 @@ func (r *Repository) Create(ctx context.Context, s proxies.Service) (proxies.Ser
 		&created.HTTPS, &created.Enabled, &created.CreatedAt, &created.UpdatedAt,
 	)
 	if err != nil {
+		if isUniqueViolation(err) {
+			return proxies.Service{}, fmt.Errorf("%w: %d", proxies.ErrSourcePortInUse, s.SourcePort)
+		}
 		return proxies.Service{}, fmt.Errorf("insert: %w", err)
 	}
 
@@ -110,10 +127,13 @@ func (r *Repository) Update(ctx context.Context, s proxies.Service) (proxies.Ser
 	)
 
 	if err == pgx.ErrNoRows {
-		return proxies.Service{}, fmt.Errorf("service %q not found", s.ID)
+		return proxies.Service{}, fmt.Errorf("service %q: %w", s.ID, proxies.ErrNotFound)
 	}
 
 	if err != nil {
+		if isUniqueViolation(err) {
+			return proxies.Service{}, fmt.Errorf("%w: %d", proxies.ErrSourcePortInUse, s.SourcePort)
+		}
 		return proxies.Service{}, fmt.Errorf("update: %w", err)
 	}
 
@@ -127,8 +147,13 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 	}
 
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("service %q not found", id)
+		return fmt.Errorf("service %q: %w", id, proxies.ErrNotFound)
 	}
 
 	return nil
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }

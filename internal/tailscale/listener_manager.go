@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"main/internal/proxies"
-	"main/internal/tcp"
-	"main/pkg/logger"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/proxies"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/tcp"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/pkg/logger"
 )
 
 type activeListener struct {

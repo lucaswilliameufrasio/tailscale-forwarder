@@ -5,8 +5,14 @@ import (
 	"io"
 	"net"
 	"syscall"
+	"time"
 
 	"gvisor.dev/gvisor/pkg/tcpip"
+)
+
+const (
+	dialTimeout    = 10 * time.Second
+	copyBufferSize = 128 * 1024
 )
 
 // expectedCopyErrs are the typed connection-ended errors matched with

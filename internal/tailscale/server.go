@@ -4,20 +4,20 @@ import (
 	"context"
 	"fmt"
 
-	"main/internal/config"
-	"main/pkg/logger"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/config"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/pkg/logger"
 
 	"tailscale.com/tsnet"
 )
 
-func StartServer(ctx context.Context) (*tsnet.Server, error) {
+func StartServer(ctx context.Context, cfg *config.Config) (*tsnet.Server, error) {
 	ts := &tsnet.Server{
-		Hostname:     config.Cfg.TSHostname,
-		AuthKey:      config.Cfg.TSAuthKey,
-		ControlURL:   config.Cfg.TSControlURL,
-		Dir:          config.Cfg.TSStateDir,
+		Hostname:     cfg.TSHostname,
+		AuthKey:      cfg.TSAuthKey,
+		ControlURL:   cfg.TSControlURL,
+		Dir:          cfg.TSStateDir,
 		RunWebClient: false,
-		Ephemeral:    config.Cfg.TSEphemeral,
+		Ephemeral:    cfg.TSEphemeral,
 		UserLogf: func(format string, v ...any) {
 			logger.Stdout.Info().Msgf(format, v...)
 		},
@@ -27,12 +27,8 @@ func StartServer(ctx context.Context) (*tsnet.Server, error) {
 		return nil, fmt.Errorf("ts.Up: %w", err)
 	}
 
-	if err := ts.Start(); err != nil {
-		return nil, fmt.Errorf("ts.Start: %w", err)
-	}
-
 	logger.Stdout.Info().
-		Str("hostname", config.Cfg.TSHostname).
+		Str("hostname", cfg.TSHostname).
 		Msg("tailscale server started")
 
 	return ts, nil

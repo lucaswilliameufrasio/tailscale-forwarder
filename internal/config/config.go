@@ -1,19 +1,17 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
 
-	"main/pkg/logger"
-	"main/pkg/text"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/pkg/text"
 
 	"github.com/caarlos0/env/v11"
 )
 
-var Cfg = config{}
-
-type config struct {
+type Config struct {
 	TSHostname   string `env:"TS_HOSTNAME,required"`
 	TSAuthKey    string `env:"TS_AUTHKEY,required"`
 	TSControlURL string `env:"TS_CONTROL_URL"`
@@ -26,10 +24,11 @@ type config struct {
 	APIKey        string `env:"API_KEY"`
 }
 
-func Load() {
+func Load() (*Config, error) {
+	var cfg Config
 	var errs []error
 
-	if err := env.Parse(&Cfg); err != nil {
+	if err := env.Parse(&cfg); err != nil {
 		if e, ok := err.(env.AggregateError); ok {
 			errs = append(errs, e.Errors...)
 		} else {
@@ -37,34 +36,35 @@ func Load() {
 		}
 	}
 
-	errs = append(errs, Validate()...)
+	errs = append(errs, cfg.Validate()...)
 
-	sanitizedHostname := text.SanitizeString(Cfg.TSHostname)
+	sanitizedHostname := text.SanitizeString(cfg.TSHostname)
 	if sanitizedHostname == "" {
-		errs = append(errs, fmt.Errorf("TS_HOSTNAME must be a valid hostname, before sanitization: %q, after sanitization: %q", Cfg.TSHostname, sanitizedHostname))
+		errs = append(errs, fmt.Errorf("TS_HOSTNAME must be a valid hostname, before sanitization: %q, after sanitization: %q", cfg.TSHostname, sanitizedHostname))
 	}
-	Cfg.TSHostname = sanitizedHostname
+	cfg.TSHostname = sanitizedHostname
 
 	if len(errs) > 0 {
-		logger.Stderr.Error().Caller().Errs("errors", errs).Msg("configuration error(s) found")
-		os.Exit(1)
+		return nil, errors.Join(errs...)
 	}
 
-	os.Setenv("TS_DEBUG_MTU", strconv.Itoa(Cfg.TSDebugMTU))
+	os.Setenv("TS_DEBUG_MTU", strconv.Itoa(cfg.TSDebugMTU))
+
+	return &cfg, nil
 }
 
-func Validate() []error {
+func (c *Config) Validate() []error {
 	var errs []error
 
-	if Cfg.ControlSource != "env" && Cfg.ControlSource != "postgres" {
-		errs = append(errs, fmt.Errorf("CONTROL_SOURCE must be \"env\" or \"postgres\", got %q", Cfg.ControlSource))
+	if c.ControlSource != "env" && c.ControlSource != "postgres" {
+		errs = append(errs, fmt.Errorf("CONTROL_SOURCE must be \"env\" or \"postgres\", got %q", c.ControlSource))
 	}
 
-	if Cfg.ControlSource == "postgres" && Cfg.DatabaseURL == "" {
+	if c.ControlSource == "postgres" && c.DatabaseURL == "" {
 		errs = append(errs, fmt.Errorf("DATABASE_URL is required when CONTROL_SOURCE=postgres"))
 	}
 
-	if Cfg.ControlSource == "postgres" && Cfg.APIKey == "" {
+	if c.ControlSource == "postgres" && c.APIKey == "" {
 		errs = append(errs, fmt.Errorf("API_KEY is required when CONTROL_SOURCE=postgres"))
 	}
 

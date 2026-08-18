@@ -14,10 +14,12 @@
    kubectl apply -f deploy/k8s/namespace.yaml
    ```
 
-2. Create the ConfigMap and Secret:
+2. Create the ServiceAccount, ConfigMap and Secret:
 
    ```shell
+   kubectl apply -f deploy/k8s/serviceaccount.yaml
    kubectl apply -f deploy/k8s/configmap.yaml
+   cp deploy/k8s/secret.example.yaml deploy/k8s/secret.yaml   # then edit values
    kubectl apply -f deploy/k8s/secret.yaml
    ```
 
@@ -47,6 +49,10 @@
    ```shell
    kubectl apply -f deploy/k8s/examples/expose-dev/ingress.yaml
    ```
+
+   > The management API (`/v1/*`) is plain HTTP and protected only by
+   > `X-API-Key`. Do **not** expose it beyond a trusted network, and terminate
+   > TLS at the ingress if it must be reachable over the internet.
 
 ## Environment Variables
 

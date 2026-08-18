@@ -25,17 +25,18 @@ spec:
       containers:
         - name: tailscale-forwarder
           image: ghcr.io/your-org/tailscale-forwarder:latest
-          args:
-            - /bin/tailscale_fwdr
-          ports:
-            - containerPort: 8080
-              name: http
-              protocol: TCP
+          env:
+            - name: TS_STATE_DIR
+              value: /tmp/tailscale
           envFrom:
             - configMapRef:
                 name: tailscale-forwarder-config
             - secretRef:
                 name: tailscale-forwarder-secret
+          ports:
+            - containerPort: 8080
+              name: http
+              protocol: TCP
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -45,10 +46,13 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 64Mi
-            limits:
-              cpu: 500m
               memory: 128Mi
+            limits:
+              cpu: 1000m
+              memory: 512Mi
+          volumeMounts:
+            - name: tailscale-state
+              mountPath: /tmp
           livenessProbe:
             httpGet:
               path: /healthz
@@ -61,3 +65,6 @@ spec:
               port: http
             initialDelaySeconds: 5
             periodSeconds: 10
+      volumes:
+        - name: tailscale-state
+          emptyDir: {}
