@@ -1,5 +1,7 @@
 MIGRATIONS_DIR ?= ./database/migrations
 GOOSE_DRIVER ?= postgres
+GOOSE_VERSION ?= v3.27.1
+GOOSE_CMD ?= go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
 
 DOTENV_DATABASE_URL := $(shell awk -F= '$$1 == "DATABASE_URL" { print substr($$0, index($$0, "=") + 1) }' .env 2>/dev/null)
 GOOSE_DBSTRING ?= $(or $(DATABASE_URL),$(DOTENV_DATABASE_URL))
@@ -33,17 +35,17 @@ coverage:
 	go tool cover -func=coverage.out | tail -n 1
 
 migrate-up:
-	go tool goose -dir $(MIGRATIONS_DIR) $(GOOSE_DRIVER) "$(GOOSE_DBSTRING)" up
+	$(GOOSE_CMD) -dir $(MIGRATIONS_DIR) $(GOOSE_DRIVER) "$(GOOSE_DBSTRING)" up
 
 migrate-down:
-	go tool goose -dir $(MIGRATIONS_DIR) $(GOOSE_DRIVER) "$(GOOSE_DBSTRING)" down
+	$(GOOSE_CMD) -dir $(MIGRATIONS_DIR) $(GOOSE_DRIVER) "$(GOOSE_DBSTRING)" down
 
 migrate-status:
-	go tool goose -dir $(MIGRATIONS_DIR) $(GOOSE_DRIVER) "$(GOOSE_DBSTRING)" status
+	$(GOOSE_CMD) -dir $(MIGRATIONS_DIR) $(GOOSE_DRIVER) "$(GOOSE_DBSTRING)" status
 
 migrate-validate:
-	go tool goose -dir $(MIGRATIONS_DIR) validate
+	$(GOOSE_CMD) -dir $(MIGRATIONS_DIR) validate
 
 migrate-create:
 	@if [ -z "$(name)" ]; then echo "Usage: make migrate-create name=add_table"; exit 1; fi
-	go tool goose -dir $(MIGRATIONS_DIR) create $(name) sql
+	$(GOOSE_CMD) -dir $(MIGRATIONS_DIR) create $(name) sql

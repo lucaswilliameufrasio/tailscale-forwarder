@@ -31,7 +31,7 @@ jobs:
         run: go tool gotestsum --junitfile report.xml --format testname -- -race -coverprofile=coverage.out ./...
 
       - name: Validate migrations
-        run: go tool goose -dir ./database/migrations validate
+        run: go run github.com/pressly/goose/v3/cmd/goose@v3.27.1 -dir ./database/migrations validate
 
       - name: Vulnerability scan
         run: go tool govulncheck ./...
