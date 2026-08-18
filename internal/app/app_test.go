@@ -23,9 +23,9 @@ func (f *fakeBackend) Close() error {
 	return nil
 }
 
-func (f *fakeBackend) Listen(_, addr string) (net.Listener, error) {
+func (f *fakeBackend) Listen(_, _ string) (net.Listener, error) {
 	f.opened.Add(1)
-	return net.Listen("tcp", addr)
+	return net.Listen("tcp", ":0")
 }
 
 func (f *fakeBackend) ListenTLS(network, addr string) (net.Listener, error) {
