@@ -6,6 +6,7 @@ import (
 	"net"
 	"strings"
 
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/metrics"
 	"tailscale.com/client/local"
 )
 
@@ -31,19 +32,23 @@ func NewHealthChecker(ts Backend) *HealthChecker {
 func (h *HealthChecker) Healthy(ctx context.Context) error {
 	lc, err := h.ts.LocalClient()
 	if err != nil {
+		metrics.TailscaleUnhealthy.Inc()
 		return fmt.Errorf("local client: %w", err)
 	}
 
 	st, err := lc.Status(ctx)
 	if err != nil {
+		metrics.TailscaleUnhealthy.Inc()
 		return fmt.Errorf("status: %w", err)
 	}
 
 	if st.BackendState != backendRunning {
+		metrics.TailscaleUnhealthy.Inc()
 		return fmt.Errorf("tailscale backend state: %s", st.BackendState)
 	}
 
 	if len(st.Health) > 0 {
+		metrics.TailscaleUnhealthy.Inc()
 		return fmt.Errorf("tailscale unhealthy: %s", strings.Join(st.Health, ", "))
 	}
 

@@ -6,13 +6,18 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/metrics"
 )
 
 func Forward(sourceConn net.Conn, targetAddr string, targetPort int) error {
 	defer sourceConn.Close()
+	metrics.TCPConnections.Inc()
 
 	dialer := net.Dialer{Timeout: dialTimeout}
+	dialStart := time.Now()
 	targetConn, err := dialer.Dial("tcp", net.JoinHostPort(targetAddr, fmt.Sprintf("%d", targetPort)))
+	metrics.TCPDialSeconds.Observe(time.Since(dialStart).Seconds())
 	if err != nil {
 		return fmt.Errorf("failed to dial target: %w", err)
 	}

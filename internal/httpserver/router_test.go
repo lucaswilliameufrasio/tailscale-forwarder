@@ -125,6 +125,30 @@ func TestRouterHealthCheck(t *testing.T) {
 	}
 }
 
+func TestRouterMetricsEndpoint(t *testing.T) {
+	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "env", nil, nil)
+
+	// A request to /metrics should expose Prometheus text format.
+	w := doRequest(t, h, http.MethodGet, "/metrics", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 for /metrics, got %d", w.Code)
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, "forwarder_http_requests_total") {
+		t.Fatalf("expected forwarder_http_requests_total in metrics body, got: %s", body)
+	}
+}
+
+func TestRouterWithMetricsCountsRequests(t *testing.T) {
+	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "env", nil, nil)
+
+	doRequest(t, h, http.MethodGet, "/livez", "")
+	w := doRequest(t, h, http.MethodGet, "/metrics", "")
+	if !strings.Contains(w.Body.String(), `forwarder_http_requests_total{method="GET",status="200"}`) {
+		t.Fatalf("expected forwarder_http_requests_total with GET/200 labels, got: %s", w.Body.String())
+	}
+}
+
 func TestRouterReconcileFailure(t *testing.T) {
 	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", NewKeyStore([]string{"secret"}), nil)
 

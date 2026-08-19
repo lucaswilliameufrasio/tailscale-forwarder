@@ -105,6 +105,7 @@ Base path: `/v1`
 | `GET`    | `/healthz`           | Health check (alias of `/readyz`) |
 | `GET`    | `/readyz`            | Readiness (Tailscale connected & healthy) |
 | `GET`    | `/livez`             | Liveness (process serving requests) |
+| `GET`    | `/metrics`           | Prometheus metrics (no auth) |
 
 ### Service request body
 
@@ -188,6 +189,21 @@ the Tailscale node is connected and healthy, and `503 {"status":"unhealthy"}`
 otherwise. `GET /livez` always returns `200 {"status":"ok"}` while the process
 is running, regardless of backend readiness — use it for liveness probes and
 `/readyz` for readiness probes.
+
+### Metrics
+
+`GET /metrics` exposes Prometheus metrics (no authentication):
+
+| Metric | Type | Description |
+|---|---|---|
+| `forwarder_http_requests_total{method,status}` | counter | HTTP requests by method and status |
+| `forwarder_listeners_active` | gauge | Active Tailscale listeners |
+| `forwarder_reconcile_errors_total` | counter | Listener reconcile errors |
+| `forwarder_tcp_connections_total` | counter | TCP proxy connections accepted |
+| `forwarder_tcp_dial_seconds` | histogram | Time to dial the target endpoint |
+| `forwarder_tailscale_unhealthy_total` | counter | Tailscale health check failures |
+
+Point your Prometheus (or VictoriaMetrics) scraper at `GET /metrics`.
 
 ### Examples
 

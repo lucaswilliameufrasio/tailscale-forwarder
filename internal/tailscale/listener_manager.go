@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/metrics"
 	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/proxies"
 	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/tcp"
 	"github.com/lucaswilliameufrasio/tailscale-forwarder/pkg/logger"
@@ -64,10 +65,12 @@ func (m *ListenerManager) Reconcile(ctx context.Context, services []proxies.Serv
 
 		listener, err := m.startListener(ctx, svc)
 		if err != nil {
+			metrics.ReconcileErrors.Inc()
 			return fmt.Errorf("start listener on %d: %w", port, err)
 		}
 
 		m.cur[port] = listener
+		metrics.ListenersActive.Set(float64(len(m.cur)))
 	}
 
 	for port, cur := range m.cur {
@@ -83,6 +86,8 @@ func (m *ListenerManager) Reconcile(ctx context.Context, services []proxies.Serv
 				Msg("stopped listener")
 		}
 	}
+
+	metrics.ListenersActive.Set(float64(len(m.cur)))
 
 	return nil
 }

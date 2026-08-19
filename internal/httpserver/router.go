@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/httpserver/handlers"
+	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/metrics"
 	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/proxies"
 )
 
@@ -26,6 +27,7 @@ func newRouter(provider proxies.Provider, r handlers.Reconciler, mode string, ks
 	mux.HandleFunc("GET /healthz", handlers.Health(healthCheck))
 	mux.HandleFunc("GET /readyz", handlers.Health(healthCheck))
 	mux.HandleFunc("GET /livez", handlers.Live)
+	mux.Handle("GET /metrics", metrics.Handler())
 
-	return withRequestID(mux)
+	return withRequestID(withMetrics(mux))
 }
