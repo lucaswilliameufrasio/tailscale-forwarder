@@ -9,10 +9,10 @@ import (
 	"github.com/lucaswilliameufrasio/tailscale-forwarder/pkg/logger"
 )
 
-func Start(addr string, provider proxies.Provider, r handlers.Reconciler, mode, apiKey string, healthCheck handlers.HealthCheck) *http.Server {
+func Start(addr string, provider proxies.Provider, r handlers.Reconciler, mode string, ks *KeyStore, healthCheck handlers.HealthCheck) *http.Server {
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           newRouter(provider, r, mode, apiKey, healthCheck),
+		Handler:           newRouter(provider, r, mode, ks, healthCheck),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,

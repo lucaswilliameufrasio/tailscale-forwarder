@@ -35,6 +35,7 @@ func TestRequireAPIKey(t *testing.T) {
 		{name: "no header", status: http.StatusUnauthorized, errCode: handlers.CodeMissingAPIKey},
 		{name: "wrong key", header: "X-API-Key", value: "wrong", status: http.StatusUnauthorized, errCode: handlers.CodeInvalidAPIKey},
 		{name: "correct key", header: "X-API-Key", value: "test-key", status: http.StatusOK},
+		{name: "second valid key", header: "X-API-Key", value: "another-key", status: http.StatusOK},
 	}
 
 	for _, tt := range tests {
@@ -45,7 +46,7 @@ func TestRequireAPIKey(t *testing.T) {
 			}
 
 			w := httptest.NewRecorder()
-			handler := requireAPIKey("test-key", http.HandlerFunc(authOK))
+			handler := requireAPIKey(NewKeyStore([]string{"test-key", "another-key"}), http.HandlerFunc(authOK))
 			handler.ServeHTTP(w, req)
 
 			if w.Code != tt.status {

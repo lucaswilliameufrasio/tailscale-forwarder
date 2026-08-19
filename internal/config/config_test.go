@@ -149,3 +149,31 @@ func TestLoad(t *testing.T) {
 		}
 	})
 }
+
+func TestEffectiveAPIKeys(t *testing.T) {
+	tests := []struct {
+		name   string
+		apiKey string
+		keys   []string
+		want   []string
+	}{
+		{name: "API_KEYS wins", apiKey: "single", keys: []string{"a", "b"}, want: []string{"a", "b"}},
+		{name: "falls back to API_KEY", apiKey: "single", want: []string{"single"}},
+		{name: "none", want: nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := Config{APIKey: tt.apiKey, APIKeys: tt.keys}
+			got := c.EffectiveAPIKeys()
+			if len(got) != len(tt.want) {
+				t.Fatalf("expected %d keys, got %d (%v)", len(tt.want), len(got), got)
+			}
+			for i := range got {
+				if got[i] != tt.want[i] {
+					t.Fatalf("expected key %q, got %q", tt.want[i], got[i])
+				}
+			}
+		})
+	}
+}

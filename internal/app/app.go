@@ -94,7 +94,7 @@ func (a *App) Run() error {
 		return fmt.Errorf("initial reconcile: %w", err)
 	}
 
-	a.httpSrv = httpserver.Start(a.cfg.HTTPAddr, a.provider, a.lm, a.cfg.ControlSource, a.cfg.APIKey, tailscale.NewHealthChecker(ts).Healthy)
+	a.httpSrv = httpserver.Start(a.cfg.HTTPAddr, a.provider, a.lm, a.cfg.ControlSource, httpserver.NewKeyStore(a.cfg.EffectiveAPIKeys()), tailscale.NewHealthChecker(ts).Healthy)
 
 	return nil
 }

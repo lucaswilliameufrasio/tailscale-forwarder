@@ -89,6 +89,7 @@ The forwarder supports two control sources, selected via `CONTROL_SOURCE`:
 | `LOG_FORMAT`             | No       | `json`  | Output format (`json` or `console`).                |
 | `LOG_CALLER`             | No       | `false` | Include caller file/line in log entries.            |
 | `API_KEY`                | Only in postgres mode | -       | Required for `/v1/*` requests via `X-API-Key` header. |
+| `API_KEYS`               | No       | -       | Comma-separated list of accepted keys for rotation. Overrides `API_KEY`. |
 
 ## API (postgres mode only)
 
@@ -134,7 +135,9 @@ Base path: `/v1`
 
 ### Authentication
 
-All `/v1/*` requests require the `X-API-Key` header set to the value of `API_KEY`. The comparison is constant-time.
+All `/v1/*` requests require the `X-API-Key` header set to one of the accepted keys. Keys come from `API_KEYS` (comma-separated) or, for backwards compatibility, the single `API_KEY`. The comparison is constant-time, and only the SHA-256 hash of each key is retained in memory (never the plaintext).
+
+To rotate a key, add the new key to `API_KEYS`, deploy, then remove the old key in a subsequent deploy. Keeping the old key until the new one is live avoids downtime.
 
 The `/v1/*` endpoints are also rate-limited per client IP (20 req/s, burst 40). When the limit is exceeded the API returns `429 RATE_LIMITED` with a `Retry-After: 1` header.
 

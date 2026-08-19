@@ -51,7 +51,7 @@ func doRequest(t *testing.T, h http.Handler, method, path, apiKey string) *httpt
 }
 
 func TestRouterEnvMode(t *testing.T) {
-	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "env", "", nil)
+	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "env", nil, nil)
 
 	if w := doRequest(t, h, http.MethodGet, "/v1/services", ""); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503 for /v1 in env mode, got %d", w.Code)
@@ -62,7 +62,7 @@ func TestRouterEnvMode(t *testing.T) {
 }
 
 func TestRouterPostgresModeRequiresAPIKey(t *testing.T) {
-	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", "secret", nil)
+	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", NewKeyStore([]string{"secret"}), nil)
 
 	if w := doRequest(t, h, http.MethodGet, "/v1/services", ""); w.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 without API key, got %d", w.Code)
@@ -76,7 +76,7 @@ func TestRouterPostgresModeRequiresAPIKey(t *testing.T) {
 }
 
 func TestRouterSetsRequestID(t *testing.T) {
-	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "env", "", nil)
+	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "env", nil, nil)
 
 	w := doRequest(t, h, http.MethodGet, "/healthz", "")
 	id := w.Header().Get(requestIDHeader)
@@ -97,7 +97,7 @@ func TestRouterSetsRequestID(t *testing.T) {
 }
 
 func TestRouterHealthCheck(t *testing.T) {
-	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", "secret", func(context.Context) error {
+	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", NewKeyStore([]string{"secret"}), func(context.Context) error {
 		return errors.New("tailscale backend state: Stopped")
 	})
 
@@ -111,7 +111,7 @@ func TestRouterHealthCheck(t *testing.T) {
 		t.Fatalf("expected 200 for livez regardless of readiness, got %d", w.Code)
 	}
 
-	healthy := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", "secret", func(context.Context) error {
+	healthy := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", NewKeyStore([]string{"secret"}), func(context.Context) error {
 		return nil
 	})
 	if w := doRequest(t, healthy, http.MethodGet, "/healthz", ""); w.Code != http.StatusOK {
@@ -126,7 +126,7 @@ func TestRouterHealthCheck(t *testing.T) {
 }
 
 func TestRouterReconcileFailure(t *testing.T) {
-	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", "secret", nil)
+	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", NewKeyStore([]string{"secret"}), nil)
 
 	body := strings.NewReader(`{"name":"db","source_port":5432,"target_addr":"db.internal","target_port":5432,"enabled":true}`)
 	req := httptest.NewRequest(http.MethodPost, "/v1/services", body)
