@@ -11,11 +11,13 @@ import (
 
 func Start(addr string, provider proxies.Provider, r handlers.Reconciler, mode, apiKey string, healthCheck handlers.HealthCheck) *http.Server {
 	srv := &http.Server{
-		Addr:         addr,
-		Handler:      newRouter(provider, r, mode, apiKey, healthCheck),
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 10 * time.Second,
-		IdleTimeout:  60 * time.Second,
+		Addr:              addr,
+		Handler:           newRouter(provider, r, mode, apiKey, healthCheck),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
 	}
 
 	go func() {

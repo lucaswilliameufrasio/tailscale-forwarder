@@ -14,11 +14,11 @@ func newRouter(provider proxies.Provider, r handlers.Reconciler, mode, apiKey st
 		inner := handlers.NewServiceHandler(provider)
 		h := handlers.NewReconcilingHandler(inner, r)
 
-		mux.Handle("GET /v1/services", requireAPIKey(apiKey, http.HandlerFunc(h.List)))
-		mux.Handle("POST /v1/services", requireAPIKey(apiKey, http.HandlerFunc(h.Create)))
-		mux.Handle("GET /v1/services/{id}", requireAPIKey(apiKey, http.HandlerFunc(h.Get)))
-		mux.Handle("PUT /v1/services/{id}", requireAPIKey(apiKey, http.HandlerFunc(h.Update)))
-		mux.Handle("DELETE /v1/services/{id}", requireAPIKey(apiKey, http.HandlerFunc(h.Delete)))
+		mux.Handle("GET /v1/services", rateLimit(20, 40, requireAPIKey(apiKey, http.HandlerFunc(h.List))))
+		mux.Handle("POST /v1/services", rateLimit(20, 40, requireAPIKey(apiKey, http.HandlerFunc(h.Create))))
+		mux.Handle("GET /v1/services/{id}", rateLimit(20, 40, requireAPIKey(apiKey, http.HandlerFunc(h.Get))))
+		mux.Handle("PUT /v1/services/{id}", rateLimit(20, 40, requireAPIKey(apiKey, http.HandlerFunc(h.Update))))
+		mux.Handle("DELETE /v1/services/{id}", rateLimit(20, 40, requireAPIKey(apiKey, http.HandlerFunc(h.Delete))))
 	} else {
 		mux.Handle("/v1/", http.HandlerFunc(handlers.DisabledHandler))
 	}

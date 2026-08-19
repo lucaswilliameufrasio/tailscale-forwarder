@@ -27,6 +27,7 @@ const (
 	CodeSourcePortInUse    ErrorCode = "SOURCE_PORT_IN_USE"
 	CodeReconcileFailed    ErrorCode = "RECONCILE_FAILED"
 	CodeServiceUnavailable ErrorCode = "SERVICE_UNAVAILABLE"
+	CodeRateLimited        ErrorCode = "RATE_LIMITED"
 )
 
 type ErrorEnvelope struct {

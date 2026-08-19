@@ -136,6 +136,8 @@ Base path: `/v1`
 
 All `/v1/*` requests require the `X-API-Key` header set to the value of `API_KEY`. The comparison is constant-time.
 
+The `/v1/*` endpoints are also rate-limited per client IP (20 req/s, burst 40). When the limit is exceeded the API returns `429 RATE_LIMITED` with a `Retry-After: 1` header.
+
 ### Error format
 
 Every error response uses a single envelope:
@@ -173,6 +175,7 @@ Every error response uses a single envelope:
 | `SOURCE_PORT_IN_USE` | 409 | `source_port` is already used by another service (`extra.source_port`) |
 | `RECONCILE_FAILED` | 500 | Service was persisted but listeners could not be reconciled |
 | `SERVICE_UNAVAILABLE` | 503 | Management API disabled (`CONTROL_SOURCE=env`) |
+| `RATE_LIMITED` | 429 | Per-IP rate limit exceeded on `/v1/*` |
 
 > `PUT /v1/services/{id}` accepts a **partial** body: only the fields present in
 > the payload are updated (PATCH-like semantics).
