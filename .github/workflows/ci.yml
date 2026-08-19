@@ -62,3 +62,46 @@ jobs:
           name: junit-report
           path: report.xml
           if-no-files-found: error
+
+  migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: forwarder
+          POSTGRES_USER: forwarder
+          POSTGRES_PASSWORD: forwarder
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U forwarder -d forwarder"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run migrations up
+        run: |
+          DATABASE_URL="postgres://forwarder:forwarder@localhost:5432/forwarder?sslmode=disable" \
+            go run github.com/pressly/goose/v3/cmd/goose@v3.27.1 \
+            -dir ./database/migrations postgres \
+            "postgres://forwarder:forwarder@localhost:5432/forwarder?sslmode=disable" up
+
+      - name: Verify proxies_services table
+        run: |
+          docker run --rm --network host -e PGPASSWORD=forwarder \
+            postgres:16-alpine psql \
+            -h localhost -U forwarder -d forwarder -c \
+            "SELECT column_name FROM information_schema.columns WHERE table_name='proxies_services' ORDER BY ordinal_position;"
+
+      - name: Run migrations down (rollback works)
+        run: |
+          go run github.com/pressly/goose/v3/cmd/goose@v3.27.1 \
+            -dir ./database/migrations postgres \
+            "postgres://forwarder:forwarder@localhost:5432/forwarder?sslmode=disable" down

@@ -7,6 +7,9 @@ metadata:
     argocd.argoproj.io/hook: PreSync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 300
   template:
     spec:
       serviceAccountName: tailscale-forwarder
@@ -19,7 +22,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: migrate
-          image: ghcr.io/your-org/tailscale-forwarder:v1.0.0
+          image: ghcr.io/your-org/tailscale-forwarder:v1.0.1
           command:
             - /bin/migrate
             - up
