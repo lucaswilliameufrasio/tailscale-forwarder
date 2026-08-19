@@ -6,11 +6,6 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 
-RUN apk add --no-cache curl && \
-    curl -fsSL \
-      https://raw.githubusercontent.com/pressly/goose/master/install.sh | \
-      GOOSE_INSTALL=/src/.goose sh -s v3.27.1
-
 COPY . .
 
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /bin/tailscale_fwdr -ldflags="-w -s" ./cmd/api
