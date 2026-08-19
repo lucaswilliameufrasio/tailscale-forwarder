@@ -11,14 +11,26 @@ import (
 
 // KeyStore holds only the SHA-256 hashes of the accepted API keys, never the
 // plaintext keys themselves, and verifies requests against those hashes in
-// constant time. Storing hashes means the keys can be rotated by deploying a
-// new value without persisting secrets at rest in plaintext.
+// constant time. Each hash carries a non-sensitive id (a short prefix of the
+// hash) used for auditing which key authenticated a request without exposing
+// the secret. Storing hashes means the keys can be rotated by deploying a new
+// value without persisting secrets at rest in plaintext.
 type KeyStore struct {
-	hashes [][]byte
+	keys []keyEntry
 }
 
+type keyEntry struct {
+	hash []byte
+	id   string
+}
+
+// keyIDLen is the number of hex chars of the hash exposed as the key id. It
+// is enough to distinguish keys for auditing while not revealing the key.
+const keyIDLen = 12
+
 // NewKeyStore builds a KeyStore from the plaintext keys. Empty keys are
-// ignored. Keys are hashed once at startup and never retained in plaintext.
+// ignored and duplicates are dropped. Keys are hashed once at startup and
+// never retained in plaintext.
 func NewKeyStore(keys []string) *KeyStore {
 	ks := &KeyStore{}
 	seen := make(map[string]struct{})
@@ -32,19 +44,21 @@ func NewKeyStore(keys []string) *KeyStore {
 			continue
 		}
 		seen[encoded] = struct{}{}
-		ks.hashes = append(ks.hashes, sum[:])
+		ks.keys = append(ks.keys, keyEntry{hash: sum[:], id: encoded[:keyIDLen]})
 	}
 	return ks
 }
 
-func (ks *KeyStore) valid(key string) bool {
+// lookup returns the id of the first stored key whose hash matches key, or an
+// empty string if no key matches.
+func (ks *KeyStore) lookup(key string) string {
 	sum := sha256.Sum256([]byte(key))
-	for _, h := range ks.hashes {
-		if subtle.ConstantTimeCompare(sum[:], h) == 1 {
-			return true
+	for _, e := range ks.keys {
+		if subtle.ConstantTimeCompare(sum[:], e.hash) == 1 {
+			return e.id
 		}
 	}
-	return false
+	return ""
 }
 
 func requireAPIKey(ks *KeyStore, next http.Handler) http.Handler {
@@ -54,10 +68,16 @@ func requireAPIKey(ks *KeyStore, next http.Handler) http.Handler {
 			handlers.WriteError(w, http.StatusUnauthorized, handlers.CodeMissingAPIKey, "missing X-API-Key header")
 			return
 		}
-		if ks == nil || !ks.valid(key) {
+		if ks == nil {
 			handlers.WriteError(w, http.StatusUnauthorized, handlers.CodeInvalidAPIKey, "invalid API key")
 			return
 		}
+		id := ks.lookup(key)
+		if id == "" {
+			handlers.WriteError(w, http.StatusUnauthorized, handlers.CodeInvalidAPIKey, "invalid API key")
+			return
+		}
+		w.Header().Set("X-API-Key-Id", id)
 		next.ServeHTTP(w, r)
 	})
 }

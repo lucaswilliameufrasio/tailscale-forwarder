@@ -138,6 +138,8 @@ Base path: `/v1`
 
 All `/v1/*` requests require the `X-API-Key` header set to one of the accepted keys. Keys come from `API_KEYS` (comma-separated) or, for backwards compatibility, the single `API_KEY`. The comparison is constant-time, and only the SHA-256 hash of each key is retained in memory (never the plaintext).
 
+On success, the API responds with an `X-API-Key-Id` header carrying a short, non-sensitive identifier (a hash prefix) of the key that authenticated the request. This lets you audit *which* of the configured keys was used without exposing the secret.
+
 To rotate a key, add the new key to `API_KEYS`, deploy, then remove the old key in a subsequent deploy. Keeping the old key until the new one is live avoids downtime.
 
 The `/v1/*` endpoints are also rate-limited per client IP (20 req/s, burst 40). When the limit is exceeded the API returns `429 RATE_LIMITED` with a `Retry-After: 1` header.

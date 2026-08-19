@@ -37,7 +37,6 @@ func TestRequireAPIKey(t *testing.T) {
 		{name: "correct key", header: "X-API-Key", value: "test-key", status: http.StatusOK},
 		{name: "second valid key", header: "X-API-Key", value: "another-key", status: http.StatusOK},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/v1/services", nil)
@@ -58,6 +57,14 @@ func TestRequireAPIKey(t *testing.T) {
 				if resp.ErrorCode != string(tt.errCode) {
 					t.Fatalf("expected error_code %q, got %q", tt.errCode, resp.ErrorCode)
 				}
+			}
+
+			if tt.status == http.StatusOK {
+				if id := w.Header().Get("X-API-Key-Id"); len(id) != keyIDLen {
+					t.Fatalf("expected X-API-Key-Id of length %d, got %q", keyIDLen, id)
+				}
+			} else if got := w.Header().Get("X-API-Key-Id"); got != "" {
+				t.Fatalf("expected no X-API-Key-Id on error, got %q", got)
 			}
 		})
 	}
