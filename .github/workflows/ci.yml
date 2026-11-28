@@ -12,7 +12,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
@@ -24,7 +24,7 @@ jobs:
       - name: Lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.12.2
+          version: v2.15.0
 
       - name: Vet
         run: go vet ./...
@@ -32,7 +32,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
@@ -42,7 +42,7 @@ jobs:
         run: go tool gotestsum --junitfile report.xml --format testname -- -race -coverprofile=coverage.out ./...
 
       - name: Validate migrations
-        run: go run github.com/pressly/goose/v3/cmd/goose@v3.27.1 -dir ./database/migrations validate
+        run: go run github.com/pressly/goose/v3/cmd/goose@v3.29.0 -dir ./database/migrations validate
 
       - name: Vulnerability scan
         run: go tool govulncheck ./...
@@ -54,13 +54,13 @@ jobs:
           awk -v c="$coverage" 'BEGIN { if (c < 65.0) { print "coverage below 65% threshold"; exit 1 } }'
 
       - name: Upload coverage
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
           path: coverage.out
 
       - name: Upload test report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: junit-report
           path: report.xml
@@ -83,7 +83,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
@@ -92,8 +92,8 @@ jobs:
       - name: Run migrations up
         run: |
           DATABASE_URL="postgres://forwarder:forwarder@localhost:5432/forwarder?sslmode=disable" \
-            go run github.com/pressly/goose/v3/cmd/goose@v3.27.1 \
-            -dir ./database/migrations postgres \
+            go run github.com/pressly/goose/v3/cmd/goose@v3.29.0 \
+            -allow-missing -dir ./database/migrations postgres \
             "postgres://forwarder:forwarder@localhost:5432/forwarder?sslmode=disable" up
 
       - name: Verify proxies_services table
@@ -101,18 +101,23 @@ jobs:
           docker run --rm --network host -e PGPASSWORD=forwarder \
             postgres:16-alpine psql \
             -h localhost -U forwarder -d forwarder -c \
-            "SELECT column_name FROM information_schema.columns WHERE table_name='proxies_services' ORDER BY ordinal_position;"
+             "SELECT column_name FROM information_schema.columns WHERE table_name='proxies_services' ORDER BY ordinal_position;"
+
+      - name: Verify migrator accepts older pending versions exactly once
+        env:
+          DATABASE_URL: postgres://forwarder:forwarder@localhost:5432/forwarder?sslmode=disable
+        run: go test -tags=integration -count=1 ./cmd/migrate
 
       - name: Run migrations down (rollback works)
         run: |
-          go run github.com/pressly/goose/v3/cmd/goose@v3.27.1 \
+          go run github.com/pressly/goose/v3/cmd/goose@v3.29.0 \
             -dir ./database/migrations postgres \
             "postgres://forwarder:forwarder@localhost:5432/forwarder?sslmode=disable" down
 
   smoke:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build image
         run: docker build -t tailscale-forwarder:smoke .

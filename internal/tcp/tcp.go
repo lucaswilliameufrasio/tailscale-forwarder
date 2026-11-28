@@ -1,6 +1,7 @@
 package tcp
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -10,13 +11,16 @@ import (
 	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/metrics"
 )
 
-func Forward(sourceConn net.Conn, targetAddr string, targetPort int) error {
+// Forward pipes sourceConn to the target until either side ends or ctx is
+// cancelled. Cancelling ctx closes both connections, so removing or disabling a
+// service also terminates its established sessions.
+func Forward(ctx context.Context, sourceConn net.Conn, targetAddr string, targetPort int) error {
 	defer sourceConn.Close()
 	metrics.TCPConnections.Inc()
 
 	dialer := net.Dialer{Timeout: dialTimeout}
 	dialStart := time.Now()
-	targetConn, err := dialer.Dial("tcp", net.JoinHostPort(targetAddr, fmt.Sprintf("%d", targetPort)))
+	targetConn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(targetAddr, fmt.Sprintf("%d", targetPort)))
 	metrics.TCPDialSeconds.Observe(time.Since(dialStart).Seconds())
 	if err != nil {
 		return fmt.Errorf("failed to dial target: %w", err)
@@ -37,6 +41,9 @@ func Forward(sourceConn net.Conn, targetAddr string, targetPort int) error {
 			targetConn.Close()
 		})
 	}
+
+	stop := context.AfterFunc(ctx, closeBoth)
+	defer stop()
 
 	var (
 		wg      sync.WaitGroup

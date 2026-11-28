@@ -26,6 +26,11 @@ var (
 		Help: "Total number of TCP proxy connections accepted.",
 	})
 
+	TCPRejected = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "forwarder_tcp_rejected_total",
+		Help: "Total number of connections refused because a listener was at its concurrency limit.",
+	})
+
 	TCPDialSeconds = prometheus.NewHistogram(prometheus.HistogramOpts{
 		Name:    "forwarder_tcp_dial_seconds",
 		Help:    "Time taken to dial the target TCP endpoint.",
@@ -48,6 +53,7 @@ func init() {
 		ListenersActive,
 		ReconcileErrors,
 		TCPConnections,
+		TCPRejected,
 		TCPDialSeconds,
 		HTTPRequests,
 		TailscaleUnhealthy,

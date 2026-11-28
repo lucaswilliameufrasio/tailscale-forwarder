@@ -19,6 +19,7 @@ type activeListener struct {
 	service  proxies.Service
 	listener net.Listener
 	wg       sync.WaitGroup
+	slots    chan struct{}
 }
 
 type ListenerManager struct {
@@ -111,6 +112,7 @@ func (m *ListenerManager) startListener(ctx context.Context, svc proxies.Service
 		cancel:   cancel,
 		service:  svc,
 		listener: l,
+		slots:    make(chan struct{}, maxConnsPerListener),
 	}
 
 	go al.serve()
@@ -128,6 +130,7 @@ func (m *ListenerManager) startListener(ctx context.Context, svc proxies.Service
 func (al *activeListener) serve() {
 	defer al.wg.Wait()
 
+	var failures int
 	for {
 		conn, err := al.listener.Accept()
 		if err != nil {
@@ -135,18 +138,38 @@ func (al *activeListener) serve() {
 			case <-al.ctx.Done():
 				return
 			default:
-				logger.Stderr.Error().
-					Int("source_port", al.service.SourcePort).
-					Err(err).
-					Msg("accept error")
-				continue
 			}
+			logger.Stderr.Error().
+				Int("source_port", al.service.SourcePort).
+				Err(err).
+				Msg("accept error")
+			// Back off so a persistent accept failure cannot spin the CPU or
+			// flood the logs.
+			failures++
+			select {
+			case <-al.ctx.Done():
+				return
+			case <-time.After(acceptBackoff(failures)):
+			}
+			continue
+		}
+		failures = 0
+
+		select {
+		case al.slots <- struct{}{}:
+		default:
+			// Bounded concurrency: refuse instead of exhausting descriptors
+			// and goroutines for the whole forwarder.
+			metrics.TCPRejected.Inc()
+			_ = conn.Close()
+			continue
 		}
 
 		al.wg.Add(1)
 		go func() {
 			defer al.wg.Done()
-			if err := tcp.Forward(conn, al.service.TargetAddr, al.service.TargetPort); err != nil {
+			defer func() { <-al.slots }()
+			if err := tcp.Forward(al.ctx, conn, al.service.TargetAddr, al.service.TargetPort); err != nil {
 				logger.Stderr.Error().
 					Int("source_port", al.service.SourcePort).
 					Str("target_addr", al.service.TargetAddr).
@@ -156,6 +179,22 @@ func (al *activeListener) serve() {
 			}
 		}()
 	}
+}
+
+const (
+	maxConnsPerListener = 512
+	maxAcceptBackoff    = time.Second
+)
+
+func acceptBackoff(failures int) time.Duration {
+	d := 10 * time.Millisecond
+	for i := 1; i < failures && d < maxAcceptBackoff; i++ {
+		d *= 2
+	}
+	if d > maxAcceptBackoff {
+		return maxAcceptBackoff
+	}
+	return d
 }
 
 func (m *ListenerManager) StopAll(timeout time.Duration) {

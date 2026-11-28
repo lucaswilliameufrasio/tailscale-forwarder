@@ -56,7 +56,7 @@ func main() {
 
 	switch command {
 	case "up":
-		err = goose.Up(db, migrationDir)
+		err = runUpMigrations(db, migrationDir)
 	case "down":
 		err = goose.Down(db, migrationDir)
 	case "status":
@@ -70,6 +70,10 @@ func main() {
 	if err != nil {
 		exitErr(fmt.Errorf("goose %s failed: %w", command, err))
 	}
+}
+
+func runUpMigrations(db *sql.DB, directory string) error {
+	return goose.Up(db, directory, goose.WithAllowMissing())
 }
 
 func exitErr(err error) {

@@ -136,3 +136,23 @@ func assertFieldError(t *testing.T, err error, key, wantMsg string) {
 	}
 	t.Fatalf("expected validation error for key %q, got: %v", key, verrs)
 }
+
+func TestValidateServiceRejectsForbiddenTargets(t *testing.T) {
+	for _, target := range []string{
+		"127.0.0.1", "::1", "0.0.0.0", "::", "169.254.169.254", "fe80::1",
+		"224.0.0.1", "localhost", "LOCALHOST.", "api.localhost",
+	} {
+		s := Service{Name: "x", SourcePort: 5432, TargetAddr: target, TargetPort: 5432}
+		err := ValidateService(s, nil)
+		var ve ValidationErrors
+		if !errors.As(err, &ve) {
+			t.Fatalf("%q: expected validation errors, got %v", target, err)
+		}
+	}
+	for _, target := range []string{"10.1.2.3", "192.168.0.5", "fd12:3456::1", "db.railway.internal", "example.com"} {
+		s := Service{Name: "x", SourcePort: 5432, TargetAddr: target, TargetPort: 5432}
+		if err := ValidateService(s, nil); err != nil {
+			t.Fatalf("%q: expected allowed, got %v", target, err)
+		}
+	}
+}

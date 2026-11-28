@@ -2,6 +2,7 @@ package tcp
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net"
 	"testing"
@@ -49,7 +50,7 @@ func TestForwardEcho(t *testing.T) {
 			forwardDone <- err
 			return
 		}
-		forwardDone <- Forward(conn, targetHost, targetPort)
+		forwardDone <- Forward(context.Background(), conn, targetHost, targetPort)
 	}()
 
 	client, err := net.Dial("tcp", srcLn.Addr().String())
@@ -106,7 +107,7 @@ func TestForwardTargetDown(t *testing.T) {
 			done <- err
 			return
 		}
-		done <- Forward(conn, "127.0.0.1", closedPort)
+		done <- Forward(context.Background(), conn, "127.0.0.1", closedPort)
 	}()
 
 	client, err := net.Dial("tcp", srcLn.Addr().String())
@@ -141,7 +142,7 @@ func TestForwardClientClose(t *testing.T) {
 			forwardDone <- err
 			return
 		}
-		forwardDone <- Forward(conn, targetHost, targetPort)
+		forwardDone <- Forward(context.Background(), conn, targetHost, targetPort)
 	}()
 
 	client, err := net.Dial("tcp", srcLn.Addr().String())
@@ -189,3 +190,50 @@ type timeoutError struct{}
 func (e *timeoutError) Error() string   { return "i/o timeout" }
 func (e *timeoutError) Timeout() bool   { return true }
 func (e *timeoutError) Temporary() bool { return false }
+
+func TestForwardClosesSessionWhenContextIsCancelled(t *testing.T) {
+	targetHost, targetPort := startEchoServer(t)
+
+	srcLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { srcLn.Close() })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		conn, err := srcLn.Accept()
+		if err != nil {
+			done <- err
+			return
+		}
+		done <- Forward(ctx, conn, targetHost, targetPort)
+	}()
+
+	client, err := net.Dial("tcp", srcLn.Addr().String())
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	t.Cleanup(func() { client.Close() })
+
+	if _, err := client.Write([]byte("ping")); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	buf := make([]byte, 4)
+	if _, err := io.ReadFull(client, buf); err != nil {
+		t.Fatalf("read echo: %v", err)
+	}
+
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Forward did not return after context cancellation")
+	}
+	_ = client.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := client.Read(buf); err == nil {
+		t.Fatal("expected the client connection to be closed")
+	}
+}
