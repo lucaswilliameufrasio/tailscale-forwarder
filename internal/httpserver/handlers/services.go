@@ -21,21 +21,33 @@ func NewServiceHandler(provider proxies.Provider) *ServiceHandler {
 }
 
 type createServiceRequest struct {
-	Name       string `json:"name"`
-	SourcePort int    `json:"source_port"`
-	TargetAddr string `json:"target_addr"`
-	TargetPort int    `json:"target_port"`
-	HTTPS      bool   `json:"https"`
-	Enabled    bool   `json:"enabled"`
+	Name        string   `json:"name"`
+	SourcePort  int      `json:"source_port"`
+	TargetAddr  string   `json:"target_addr"`
+	TargetPort  int      `json:"target_port"`
+	Protocol    string   `json:"protocol"`
+	HTTPS       bool     `json:"https"`
+	Enabled     bool     `json:"enabled"`
+	AllowUsers  []string `json:"allow_users"`
+	AllowNodes  []string `json:"allow_nodes"`
+	AllowTags   []string `json:"allow_tags"`
+	MaxConns    int      `json:"max_conns"`
+	IdleSeconds int      `json:"idle_timeout_seconds"`
 }
 
 type updateServiceRequest struct {
-	Name       *string `json:"name"`
-	SourcePort *int    `json:"source_port"`
-	TargetAddr *string `json:"target_addr"`
-	TargetPort *int    `json:"target_port"`
-	HTTPS      *bool   `json:"https"`
-	Enabled    *bool   `json:"enabled"`
+	Name        *string   `json:"name"`
+	SourcePort  *int      `json:"source_port"`
+	TargetAddr  *string   `json:"target_addr"`
+	TargetPort  *int      `json:"target_port"`
+	Protocol    *string   `json:"protocol"`
+	HTTPS       *bool     `json:"https"`
+	Enabled     *bool     `json:"enabled"`
+	AllowUsers  *[]string `json:"allow_users"`
+	AllowNodes  *[]string `json:"allow_nodes"`
+	AllowTags   *[]string `json:"allow_tags"`
+	MaxConns    *int      `json:"max_conns"`
+	IdleSeconds *int      `json:"idle_timeout_seconds"`
 }
 
 func (h *ServiceHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -86,23 +98,24 @@ func (h *ServiceHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ports := make([]int, 0, len(existing))
-	for _, s := range existing {
-		ports = append(ports, s.SourcePort)
-	}
-
 	svc := proxies.Service{
-		Name:       req.Name,
-		SourcePort: req.SourcePort,
-		TargetAddr: req.TargetAddr,
-		TargetPort: req.TargetPort,
-		HTTPS:      req.HTTPS,
-		Enabled:    req.Enabled,
+		Name:        req.Name,
+		SourcePort:  req.SourcePort,
+		TargetAddr:  req.TargetAddr,
+		TargetPort:  req.TargetPort,
+		Protocol:    req.Protocol,
+		HTTPS:       req.HTTPS,
+		Enabled:     req.Enabled,
+		AllowUsers:  req.AllowUsers,
+		AllowNodes:  req.AllowNodes,
+		AllowTags:   req.AllowTags,
+		MaxConns:    req.MaxConns,
+		IdleSeconds: req.IdleSeconds,
 	}
+	svc.Normalize()
 
-	if err := proxies.ValidateService(svc, ports); err != nil {
-		if errors.Is(err, proxies.ErrSourcePortInUse) {
-			WriteErrorExtra(w, http.StatusConflict, CodeSourcePortInUse, "source port already in use", map[string]any{"source_port": svc.SourcePort})
+	if err := proxies.ValidateService(svc, existing); err != nil {
+		if writeConflict(w, err) {
 			return
 		}
 		writeValidationErrors(w, err)
@@ -111,8 +124,7 @@ func (h *ServiceHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	created, err := h.provider.Create(r.Context(), svc)
 	if err != nil {
-		if errors.Is(err, proxies.ErrSourcePortInUse) {
-			WriteErrorExtra(w, http.StatusConflict, CodeSourcePortInUse, "source port already in use", map[string]any{"source_port": svc.SourcePort})
+		if writeConflict(w, err) {
 			return
 		}
 		logger.Stderr.Error().Err(err).Msg("create service")
@@ -143,14 +155,14 @@ func (h *ServiceHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	var current proxies.Service
 	found := false
-	ports := make([]int, 0, len(existing))
+	var others []proxies.Service
 	for _, s := range existing {
 		if s.ID == id {
 			current = s
 			found = true
 			continue
 		}
-		ports = append(ports, s.SourcePort)
+		others = append(others, s)
 	}
 
 	if !found {
@@ -170,16 +182,35 @@ func (h *ServiceHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if req.TargetPort != nil {
 		current.TargetPort = *req.TargetPort
 	}
+	if req.Protocol != nil {
+		current.Protocol = *req.Protocol
+	}
 	if req.HTTPS != nil {
 		current.HTTPS = *req.HTTPS
 	}
 	if req.Enabled != nil {
 		current.Enabled = *req.Enabled
 	}
+	if req.AllowUsers != nil {
+		current.AllowUsers = *req.AllowUsers
+	}
+	if req.AllowNodes != nil {
+		current.AllowNodes = *req.AllowNodes
+	}
+	if req.AllowTags != nil {
+		current.AllowTags = *req.AllowTags
+	}
+	if req.MaxConns != nil {
+		current.MaxConns = *req.MaxConns
+	}
+	if req.IdleSeconds != nil {
+		current.IdleSeconds = *req.IdleSeconds
+		current.IdleTimeout = 0
+	}
+	current.Normalize()
 
-	if err := proxies.ValidateService(current, ports); err != nil {
-		if errors.Is(err, proxies.ErrSourcePortInUse) {
-			WriteErrorExtra(w, http.StatusConflict, CodeSourcePortInUse, "source port already in use", map[string]any{"source_port": current.SourcePort})
+	if err := proxies.ValidateService(current, others); err != nil {
+		if writeConflict(w, err) {
 			return
 		}
 		writeValidationErrors(w, err)
@@ -188,8 +219,7 @@ func (h *ServiceHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	updated, err := h.provider.Update(r.Context(), current)
 	if err != nil {
-		if errors.Is(err, proxies.ErrSourcePortInUse) {
-			WriteErrorExtra(w, http.StatusConflict, CodeSourcePortInUse, "source port already in use", map[string]any{"source_port": current.SourcePort})
+		if writeConflict(w, err) {
 			return
 		}
 		if errors.Is(err, proxies.ErrNotFound) {
@@ -222,6 +252,18 @@ func (h *ServiceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 func DisabledHandler(w http.ResponseWriter, _ *http.Request) {
 	WriteError(w, http.StatusServiceUnavailable, CodeServiceUnavailable, "management API is only available when CONTROL_SOURCE=postgres")
+}
+
+func writeConflict(w http.ResponseWriter, err error) bool {
+	if errors.Is(err, proxies.ErrSourcePortInUse) {
+		WriteError(w, http.StatusConflict, CodeSourcePortInUse, "source port already in use")
+		return true
+	}
+	if errors.Is(err, proxies.ErrNameInUse) {
+		WriteError(w, http.StatusConflict, CodeNameInUse, "name already in use")
+		return true
+	}
+	return false
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
@@ -292,6 +334,14 @@ func (h *ReconcilingHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec.commit(w)
+}
+
+func (h *ReconcilingHandler) Reapply(w http.ResponseWriter, r *http.Request) {
+	if err := h.reconcileAfterWrite(r); err != nil {
+		h.writeReconcileError(w, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (h *ReconcilingHandler) reconcileAfterWrite(r *http.Request) error {

@@ -226,10 +226,8 @@ func TestCreateServiceConflict(t *testing.T) {
 	if resp.ErrorCode != string(CodeSourcePortInUse) {
 		t.Fatalf("expected error_code SOURCE_PORT_IN_USE, got %q", resp.ErrorCode)
 	}
-
-	extra, ok := resp.Extra.(map[string]any)
-	if !ok || int(extra["source_port"].(float64)) != 5432 {
-		t.Fatalf("expected extra.source_port=5432, got %#v", resp.Extra)
+	if resp.Extra != nil {
+		t.Fatalf("expected no extra on a port conflict, got %#v", resp.Extra)
 	}
 }
 

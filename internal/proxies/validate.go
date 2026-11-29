@@ -3,7 +3,6 @@ package proxies
 import (
 	"fmt"
 	"net"
-	"slices"
 	"strings"
 )
 
@@ -24,9 +23,14 @@ func (v ValidationErrors) Error() string {
 	return strings.Join(msgs, "; ")
 }
 
-func ValidateService(s Service, existingPorts []int) error {
-	if slices.Contains(existingPorts, s.SourcePort) {
-		return fmt.Errorf("%w: %d", ErrSourcePortInUse, s.SourcePort)
+func ValidateService(s Service, others []Service) error {
+	for _, other := range others {
+		if other.SourcePort == s.SourcePort {
+			return fmt.Errorf("%w: %d", ErrSourcePortInUse, s.SourcePort)
+		}
+		if other.Name != "" && other.Name == s.Name {
+			return fmt.Errorf("%w: %s", ErrNameInUse, s.Name)
+		}
 	}
 
 	var errs ValidationErrors
@@ -47,6 +51,23 @@ func ValidateService(s Service, existingPorts []int) error {
 			Key:     "target_port",
 			Message: fmt.Sprintf("target_port must be between %d and %d", minPort, maxPort),
 		})
+	}
+
+	protocol := s.Protocol
+	if protocol == "" {
+		protocol = ProtocolTCP
+	}
+	if protocol != ProtocolTCP && protocol != ProtocolUDP {
+		errs = append(errs, FieldError{Key: "protocol", Message: "protocol must be tcp or udp"})
+	}
+	if s.HTTPS && protocol == ProtocolUDP {
+		errs = append(errs, FieldError{Key: "https", Message: "https is only valid for tcp"})
+	}
+	if s.MaxConns < 0 {
+		errs = append(errs, FieldError{Key: "max_conns", Message: "max_conns must be zero or positive"})
+	}
+	if s.IdleSeconds < 0 {
+		errs = append(errs, FieldError{Key: "idle_timeout_seconds", Message: "idle_timeout_seconds must be zero or positive"})
 	}
 
 	if strings.TrimSpace(s.TargetAddr) == "" {
@@ -121,6 +142,16 @@ func isForbiddenTarget(host string) bool {
 	ip := net.ParseIP(trimmed)
 	if ip == nil {
 		return false
+	}
+	return ForbiddenIP(ip)
+}
+
+// ForbiddenIP reports addresses a forwarded connection must not reach.
+// Private ranges stay allowed. Loopback is rejected so a hostname cannot be
+// redirected at the forwarder itself or at cloud metadata on link-local.
+func ForbiddenIP(ip net.IP) bool {
+	if ip == nil {
+		return true
 	}
 	return ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() ||
 		ip.IsLinkLocalMulticast() || ip.IsMulticast()

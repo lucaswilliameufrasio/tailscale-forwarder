@@ -61,10 +61,12 @@ func (a *App) Run() error {
 		Msg("starting tailscale forwarder")
 
 	a.lm = tailscale.NewListenerManager(ts)
+	a.lm.SetDefaults(a.cfg.MaxConnsPerListener, a.cfg.TCPIdleTimeout)
+	a.lm.SetPeerResolver(tailscale.NewPeerResolver(ts))
 
 	switch a.cfg.ControlSource {
 	case "env":
-		provider, err := proxies.NewEnvProvider()
+		provider, err := proxies.NewEnvProviderFrom(a.cfg.MappingsFile, os.Environ())
 		if err != nil {
 			ts.Close()
 			return fmt.Errorf("env provider: %w", err)
@@ -94,18 +96,59 @@ func (a *App) Run() error {
 		return fmt.Errorf("initial reconcile: %w", err)
 	}
 
-	a.httpSrv = httpserver.Start(a.cfg.HTTPAddr, a.provider, a.lm, a.cfg.ControlSource, httpserver.NewKeyStore(a.cfg.EffectiveAPIKeys()), tailscale.NewHealthChecker(ts).Healthy)
+	metricKeys := append([]string{}, a.cfg.EffectiveAPIKeys()...)
+	if a.cfg.MetricsToken != "" {
+		metricKeys = append(metricKeys, a.cfg.MetricsToken)
+	}
+	a.httpSrv = httpserver.Start(
+		a.cfg.HTTPAddr,
+		a.provider,
+		a.lm,
+		a.cfg.ControlSource,
+		httpserver.NewKeyStore(a.cfg.EffectiveAPIKeys()),
+		httpserver.NewKeyStore(metricKeys),
+		tailscale.NewHealthChecker(ts).Healthy,
+		a.lm.Snapshot,
+	)
 
 	return nil
 }
 
 func (a *App) Wait() {
 	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	select {
-	case sig := <-sigCh:
-		logger.Stdout.Info().Str("signal", sig.String()).Msg("received signal")
-	case <-a.ctx.Done():
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	for {
+		select {
+		case sig := <-sigCh:
+			if sig == syscall.SIGHUP {
+				a.reloadMappings()
+				continue
+			}
+			logger.Stdout.Info().Str("signal", sig.String()).Msg("received signal")
+			return
+		case <-a.ctx.Done():
+			return
+		}
+	}
+}
+
+func (a *App) reloadMappings() {
+	reloader, ok := a.provider.(interface{ Reload() error })
+	if !ok {
+		logger.Stdout.Info().Msg("sighup ignored: control source has no mapping file reload")
+		return
+	}
+	if err := reloader.Reload(); err != nil {
+		logger.Stderr.Error().Err(err).Msg("reload mappings")
+		return
+	}
+	services, err := a.provider.List(a.ctx)
+	if err != nil {
+		logger.Stderr.Error().Err(err).Msg("list mappings after reload")
+		return
+	}
+	if err := a.lm.Reconcile(a.ctx, services); err != nil {
+		logger.Stderr.Error().Err(err).Msg("reconcile mappings after reload")
 	}
 }
 

@@ -21,21 +21,33 @@ var (
 		Help: "Total number of listener reconcile errors.",
 	})
 
-	TCPConnections = prometheus.NewCounter(prometheus.CounterOpts{
+	streamLabels = []string{"service", "source_port"}
+
+	TCPConnections = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "forwarder_tcp_connections_total",
 		Help: "Total number of TCP proxy connections accepted.",
-	})
+	}, streamLabels)
 
-	TCPRejected = prometheus.NewCounter(prometheus.CounterOpts{
+	TCPRejected = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "forwarder_tcp_rejected_total",
 		Help: "Total number of connections refused because a listener was at its concurrency limit.",
-	})
+	}, streamLabels)
 
-	TCPDialSeconds = prometheus.NewHistogram(prometheus.HistogramOpts{
+	TCPDialSeconds = prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		Name:    "forwarder_tcp_dial_seconds",
 		Help:    "Time taken to dial the target TCP endpoint.",
 		Buckets: prometheus.DefBuckets,
-	})
+	}, streamLabels)
+
+	ActiveSessions = prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "forwarder_sessions_active",
+		Help: "Proxied sessions currently open.",
+	}, streamLabels)
+
+	BytesTotal = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "forwarder_bytes_total",
+		Help: "Bytes copied through proxied sessions.",
+	}, []string{"service", "source_port", "direction"})
 
 	HTTPRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "forwarder_http_requests_total",
@@ -55,6 +67,8 @@ func init() {
 		TCPConnections,
 		TCPRejected,
 		TCPDialSeconds,
+		ActiveSessions,
+		BytesTotal,
 		HTTPRequests,
 		TailscaleUnhealthy,
 	)

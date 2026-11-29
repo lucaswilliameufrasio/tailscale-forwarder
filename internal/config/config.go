@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/lucaswilliameufrasio/tailscale-forwarder/pkg/text"
 
@@ -25,6 +26,11 @@ type Config struct {
 	APIKeys       []string `env:"API_KEYS" envSeparator:","`
 
 	HTTPAddr string `env:"HTTP_ADDR" envDefault:":8080"`
+
+	MaxConnsPerListener int           `env:"MAX_CONNS_PER_LISTENER" envDefault:"512"`
+	TCPIdleTimeout      time.Duration `env:"TCP_IDLE_TIMEOUT" envDefault:"0s"`
+	MetricsToken        string        `env:"METRICS_TOKEN"`
+	MappingsFile        string        `env:"MAPPINGS_FILE"`
 }
 
 // EffectiveAPIKeys returns the list of accepted API keys: API_KEYS if set,
@@ -81,6 +87,14 @@ func (c *Config) Validate() []error {
 
 	if c.ControlSource == "postgres" && len(c.EffectiveAPIKeys()) == 0 {
 		errs = append(errs, fmt.Errorf("API_KEY or API_KEYS is required when CONTROL_SOURCE=postgres"))
+	}
+
+	if c.MaxConnsPerListener <= 0 {
+		errs = append(errs, fmt.Errorf("MAX_CONNS_PER_LISTENER must be positive"))
+	}
+
+	if c.TCPIdleTimeout < 0 {
+		errs = append(errs, fmt.Errorf("TCP_IDLE_TIMEOUT must be zero or positive"))
 	}
 
 	return errs

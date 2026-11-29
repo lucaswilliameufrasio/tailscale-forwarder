@@ -32,6 +32,11 @@ func (f *fakeBackend) ListenTLS(network, addr string) (net.Listener, error) {
 	return f.Listen(network, addr)
 }
 
+func (f *fakeBackend) ListenPacket(_, addr string) (net.PacketConn, error) {
+	f.opened.Add(1)
+	return net.ListenPacket("udp", addr)
+}
+
 func (f *fakeBackend) LocalClient() (*local.Client, error) {
 	return nil, errors.New("not available in tests")
 }

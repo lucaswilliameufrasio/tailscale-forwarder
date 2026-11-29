@@ -17,6 +17,9 @@ var (
 	// ErrSourcePortInUse marks a duplicate source_port conflict.
 	ErrSourcePortInUse = errors.New("source port already in use")
 
+	// ErrNameInUse marks a duplicate service name.
+	ErrNameInUse = errors.New("name already in use")
+
 	// parsing errors (envprovider)
 	errInvalidConnectionMapping = errors.New("invalid connection mapping")
 	errInvalidSourcePort        = errors.New("invalid source port")

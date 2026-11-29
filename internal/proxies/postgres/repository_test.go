@@ -10,11 +10,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/pashagolub/pgxmock/v5"
+	"github.com/pashagolub/pgxmock/v6"
 )
 
 var (
-	serviceCols  = []string{"id", "name", "source_port", "target_host", "target_port", "https", "enabled", "created_at", "updated_at"}
+	serviceCols  = []string{"id", "name", "source_port", "target_host", "target_port", "https", "enabled", "protocol", "allow_users", "allow_nodes", "allow_tags", "max_conns", "idle_timeout_seconds", "created_at", "updated_at"}
 	serviceQuery = `FROM proxies_services`
 	createQuery  = `INSERT INTO proxies_services`
 	updateQuery  = `UPDATE proxies_services`
@@ -37,7 +37,7 @@ func mustAddRow(t *testing.T, rows *pgxmock.Rows, vals ...any) {
 
 func serviceRow(id string) []any {
 	now := time.Now().UTC()
-	return []any{id, "db", 5432, "db.internal", 5432, false, true, now, now}
+	return []any{id, "db", 5432, "db.internal", 5432, false, true, "tcp", "", "", "", 0, 0, now, now}
 }
 
 func TestRepositoryList(t *testing.T) {
@@ -107,7 +107,7 @@ func TestRepositoryCreate(t *testing.T) {
 	rows := pgxmock.NewRows(serviceCols)
 	mustAddRow(t, rows, serviceRow("new-id")...)
 	pool.ExpectQuery(createQuery).
-		WithArgs("db", 5432, "db.internal", 5432, false, true, pgxmock.AnyArg(), pgxmock.AnyArg()).
+		WithArgs("db", 5432, "db.internal", 5432, false, true, "tcp", "", "", "", 0, 0, pgxmock.AnyArg(), pgxmock.AnyArg()).
 		WillReturnRows(rows)
 
 	svc := proxies.Service{Name: "db", SourcePort: 5432, TargetAddr: "db.internal", TargetPort: 5432, Enabled: true}
@@ -124,7 +124,7 @@ func TestRepositoryCreateUniqueViolation(t *testing.T) {
 	repo, pool := newTestRepo(t)
 
 	pool.ExpectQuery(createQuery).
-		WithArgs("db", 5432, "db.internal", 5432, false, true, pgxmock.AnyArg(), pgxmock.AnyArg()).
+		WithArgs("db", 5432, "db.internal", 5432, false, true, "tcp", "", "", "", 0, 0, pgxmock.AnyArg(), pgxmock.AnyArg()).
 		WillReturnError(&pgconn.PgError{Code: "23505", Message: "duplicate key"})
 
 	svc := proxies.Service{Name: "db", SourcePort: 5432, TargetAddr: "db.internal", TargetPort: 5432, Enabled: true}
@@ -134,11 +134,25 @@ func TestRepositoryCreateUniqueViolation(t *testing.T) {
 	}
 }
 
+func TestRepositoryCreateNameConflict(t *testing.T) {
+	repo, pool := newTestRepo(t)
+
+	pool.ExpectQuery(createQuery).
+		WithArgs("db", 5432, "db.internal", 5432, false, true, "tcp", "", "", "", 0, 0, pgxmock.AnyArg(), pgxmock.AnyArg()).
+		WillReturnError(&pgconn.PgError{Code: "23505", ConstraintName: "proxies_services_name_key", Message: "duplicate key"})
+
+	svc := proxies.Service{Name: "db", SourcePort: 5432, TargetAddr: "db.internal", TargetPort: 5432, Enabled: true}
+	_, err := repo.Create(context.Background(), svc)
+	if !errors.Is(err, proxies.ErrNameInUse) {
+		t.Fatalf("expected ErrNameInUse, got %v", err)
+	}
+}
+
 func TestRepositoryCreateUnexpectedError(t *testing.T) {
 	repo, pool := newTestRepo(t)
 
 	pool.ExpectQuery(createQuery).
-		WithArgs("db", 5432, "db.internal", 5432, false, true, pgxmock.AnyArg(), pgxmock.AnyArg()).
+		WithArgs("db", 5432, "db.internal", 5432, false, true, "tcp", "", "", "", 0, 0, pgxmock.AnyArg(), pgxmock.AnyArg()).
 		WillReturnError(pgx.ErrTxClosed)
 
 	svc := proxies.Service{Name: "db", SourcePort: 5432, TargetAddr: "db.internal", TargetPort: 5432, Enabled: true}
@@ -153,9 +167,9 @@ func TestRepositoryUpdate(t *testing.T) {
 
 	rows := pgxmock.NewRows(serviceCols)
 	now := time.Now().UTC()
-	mustAddRow(t, rows, "svc-1", "db", 5433, "db.internal", 5432, false, true, now, now)
+	mustAddRow(t, rows, "svc-1", "db", 5433, "db.internal", 5432, false, true, "tcp", "", "", "", 0, 0, now, now)
 	pool.ExpectQuery(updateQuery).
-		WithArgs("db", 5433, "db.internal", 5432, false, true, pgxmock.AnyArg(), "svc-1").
+		WithArgs("db", 5433, "db.internal", 5432, false, true, "tcp", "", "", "", 0, 0, pgxmock.AnyArg(), "svc-1").
 		WillReturnRows(rows)
 
 	svc := proxies.Service{ID: "svc-1", Name: "db", SourcePort: 5433, TargetAddr: "db.internal", TargetPort: 5432, Enabled: true}
@@ -172,7 +186,7 @@ func TestRepositoryUpdateNotFound(t *testing.T) {
 	repo, pool := newTestRepo(t)
 
 	pool.ExpectQuery(updateQuery).
-		WithArgs("db", 5432, "db.internal", 5432, false, true, pgxmock.AnyArg(), "missing").
+		WithArgs("db", 5432, "db.internal", 5432, false, true, "tcp", "", "", "", 0, 0, pgxmock.AnyArg(), "missing").
 		WillReturnRows(pgxmock.NewRows(serviceCols))
 
 	svc := proxies.Service{ID: "missing", Name: "db", SourcePort: 5432, TargetAddr: "db.internal", TargetPort: 5432, Enabled: true}
@@ -186,7 +200,7 @@ func TestRepositoryUpdateUniqueViolation(t *testing.T) {
 	repo, pool := newTestRepo(t)
 
 	pool.ExpectQuery(updateQuery).
-		WithArgs("db", 5432, "db.internal", 5432, false, true, pgxmock.AnyArg(), "svc-1").
+		WithArgs("db", 5432, "db.internal", 5432, false, true, "tcp", "", "", "", 0, 0, pgxmock.AnyArg(), "svc-1").
 		WillReturnError(&pgconn.PgError{Code: "23505", Message: "duplicate key"})
 
 	svc := proxies.Service{ID: "svc-1", Name: "db", SourcePort: 5432, TargetAddr: "db.internal", TargetPort: 5432, Enabled: true}

@@ -51,6 +51,11 @@ func NewKeyStore(keys []string) *KeyStore {
 
 // lookup returns the id of the first stored key whose hash matches key, or an
 // empty string if no key matches.
+// HasKeys reports whether any credential is configured.
+func (ks *KeyStore) HasKeys() bool {
+	return ks != nil && len(ks.keys) > 0
+}
+
 func (ks *KeyStore) lookup(key string) string {
 	sum := sha256.Sum256([]byte(key))
 	for _, e := range ks.keys {

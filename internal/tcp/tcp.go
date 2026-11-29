@@ -3,7 +3,6 @@ package tcp
 import (
 	"context"
 	"fmt"
-	"io"
 	"net"
 	"sync"
 	"time"
@@ -11,17 +10,35 @@ import (
 	"github.com/lucaswilliameufrasio/tailscale-forwarder/internal/metrics"
 )
 
+// Stream counts bytes and records which service they belong to.
+type Stream struct {
+	Service    string
+	SourcePort int
+	Idle       time.Duration
+	OnBytes    func(direction string, n int)
+}
+
 // Forward pipes sourceConn to the target until either side ends or ctx is
 // cancelled. Cancelling ctx closes both connections, so removing or disabling a
 // service also terminates its established sessions.
 func Forward(ctx context.Context, sourceConn net.Conn, targetAddr string, targetPort int) error {
+	return ForwardStream(ctx, sourceConn, targetAddr, targetPort, Stream{})
+}
+
+// ForwardStream is Forward with idle timeout and byte accounting.
+func ForwardStream(ctx context.Context, sourceConn net.Conn, targetAddr string, targetPort int, stream Stream) error {
 	defer sourceConn.Close()
-	metrics.TCPConnections.Inc()
+	metrics.TCPConnections.WithLabelValues(stream.Service, fmt.Sprintf("%d", stream.SourcePort)).Inc()
+
+	addr, err := dialAddr(ctx, targetAddr, targetPort)
+	if err != nil {
+		return err
+	}
 
 	dialer := net.Dialer{Timeout: dialTimeout}
 	dialStart := time.Now()
-	targetConn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(targetAddr, fmt.Sprintf("%d", targetPort)))
-	metrics.TCPDialSeconds.Observe(time.Since(dialStart).Seconds())
+	targetConn, err := dialer.DialContext(ctx, "tcp", addr)
+	metrics.TCPDialSeconds.WithLabelValues(stream.Service, fmt.Sprintf("%d", stream.SourcePort)).Observe(time.Since(dialStart).Seconds())
 	if err != nil {
 		return fmt.Errorf("failed to dial target: %w", err)
 	}
@@ -53,18 +70,23 @@ func Forward(ctx context.Context, sourceConn net.Conn, targetAddr string, target
 
 	wg.Add(2)
 
-	pipe := func(dst, src net.Conn) {
+	pipe := func(dst, src net.Conn, direction string) {
 		defer wg.Done()
 		defer closeBoth()
 
 		buf := make([]byte, copyBufferSize)
-		if _, err := io.CopyBuffer(dst, src, buf); err != nil && !isExpectedCopyError(err) {
+		written, err := copyBuffer(dst, src, buf, stream.Idle)
+		if stream.OnBytes != nil && written > 0 {
+			stream.OnBytes(direction, written)
+		}
+		metrics.BytesTotal.WithLabelValues(stream.Service, fmt.Sprintf("%d", stream.SourcePort), direction).Add(float64(written))
+		if err != nil && !isExpectedCopyError(err) {
 			errOnce.Do(func() { copyErr = err })
 		}
 	}
 
-	go pipe(targetConn, sourceConn)
-	go pipe(sourceConn, targetConn)
+	go pipe(targetConn, sourceConn, "sent")
+	go pipe(sourceConn, targetConn, "received")
 
 	wg.Wait()
 

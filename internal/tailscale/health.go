@@ -17,6 +17,7 @@ type Backend interface {
 	Close() error
 	Listen(network, addr string) (net.Listener, error)
 	ListenTLS(network, addr string) (net.Listener, error)
+	ListenPacket(network, addr string) (net.PacketConn, error)
 	LocalClient() (*local.Client, error)
 }
 

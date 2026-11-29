@@ -36,7 +36,7 @@ func TestValidateService(t *testing.T) {
 	})
 
 	t.Run("source port duplicate", func(t *testing.T) {
-		err := ValidateService(valid, []int{5432})
+		err := ValidateService(valid, []Service{{Name: "other", SourcePort: 5432}})
 		if !errors.Is(err, ErrSourcePortInUse) {
 			t.Fatalf("expected ErrSourcePortInUse, got: %v", err)
 		}
@@ -75,17 +75,39 @@ func TestValidateService(t *testing.T) {
 	})
 
 	t.Run("conflict takes precedence over validation", func(t *testing.T) {
-		err := ValidateService(Service{Name: "", SourcePort: 5432}, []int{5432})
+		err := ValidateService(Service{Name: "", SourcePort: 5432}, []Service{{SourcePort: 5432}})
 		if !errors.Is(err, ErrSourcePortInUse) {
 			t.Fatalf("expected ErrSourcePortInUse, got: %v", err)
 		}
 	})
 
 	t.Run("skip existing port check when updating own port", func(t *testing.T) {
-		err := ValidateService(valid, []int{})
+		err := ValidateService(valid, []Service{})
 		if err != nil {
 			t.Fatalf("expected no error: %v", err)
 		}
+	})
+
+	t.Run("duplicate name", func(t *testing.T) {
+		err := ValidateService(valid, []Service{{Name: valid.Name, SourcePort: 15432}})
+		if !errors.Is(err, ErrNameInUse) {
+			t.Fatalf("expected ErrNameInUse, got: %v", err)
+		}
+	})
+
+	t.Run("https on udp", func(t *testing.T) {
+		s := valid
+		s.Protocol = ProtocolUDP
+		s.HTTPS = true
+		err := ValidateService(s, nil)
+		assertFieldError(t, err, "https", "https is only valid for tcp")
+	})
+
+	t.Run("unknown protocol", func(t *testing.T) {
+		s := valid
+		s.Protocol = "sctp"
+		err := ValidateService(s, nil)
+		assertFieldError(t, err, "protocol", "protocol must be tcp or udp")
 	})
 }
 

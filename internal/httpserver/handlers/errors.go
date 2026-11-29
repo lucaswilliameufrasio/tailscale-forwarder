@@ -25,6 +25,7 @@ const (
 	CodeInvalidAPIKey      ErrorCode = "INVALID_API_KEY" //nolint:gosec // error code constant, not a credential
 	CodeServiceNotFound    ErrorCode = "SERVICE_NOT_FOUND"
 	CodeSourcePortInUse    ErrorCode = "SOURCE_PORT_IN_USE"
+	CodeNameInUse          ErrorCode = "NAME_IN_USE"
 	CodeReconcileFailed    ErrorCode = "RECONCILE_FAILED"
 	CodeServiceUnavailable ErrorCode = "SERVICE_UNAVAILABLE"
 	CodeRateLimited        ErrorCode = "RATE_LIMITED"

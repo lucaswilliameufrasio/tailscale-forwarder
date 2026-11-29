@@ -30,7 +30,7 @@ func FuzzValidateService(f *testing.F) {
 			Enabled:    true,
 		}
 		// Must never panic; only the validated error type is expected.
-		_ = ValidateService(svc, []int{})
+		_ = ValidateService(svc, nil)
 	})
 }
 

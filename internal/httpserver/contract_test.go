@@ -14,7 +14,7 @@ import (
 // the /v1/* routes end-to-end through the real router.
 
 func TestAPIContractAuthFailures(t *testing.T) {
-	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", NewKeyStore([]string{"secret"}), nil)
+	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", NewKeyStore([]string{"secret"}), nil, nil, nil)
 
 	tests := []struct {
 		name    string
@@ -50,7 +50,7 @@ func TestAPIContractAuthFailures(t *testing.T) {
 }
 
 func TestAPIContractEnvModeDisabled(t *testing.T) {
-	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "env", nil, nil)
+	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "env", nil, nil, nil, nil)
 
 	w := doRequest(t, h, http.MethodGet, "/v1/services", "")
 	if w.Code != http.StatusServiceUnavailable {
@@ -66,7 +66,7 @@ func TestAPIContractEnvModeDisabled(t *testing.T) {
 }
 
 func TestAPIContractCreateValidationEnvelope(t *testing.T) {
-	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", NewKeyStore([]string{"secret"}), nil)
+	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", NewKeyStore([]string{"secret"}), nil, nil, nil)
 
 	body := strings.NewReader(`{"name":"","source_port":70000,"target_addr":"bad host!","target_port":0}`)
 	req := httptest.NewRequest(http.MethodPost, "/v1/services", body)
@@ -91,7 +91,7 @@ func TestAPIContractCreateValidationEnvelope(t *testing.T) {
 }
 
 func TestAPIContractValidCreateReturns201AndKeyID(t *testing.T) {
-	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", NewKeyStore([]string{"secret"}), nil)
+	h := newRouter(&fakeRouterProvider{}, &noopRouterReconciler{}, "postgres", NewKeyStore([]string{"secret"}), nil, nil, nil)
 
 	body := strings.NewReader(`{"name":"db","source_port":5432,"target_addr":"db.internal","target_port":5432,"enabled":true}`)
 	req := httptest.NewRequest(http.MethodPost, "/v1/services", body)

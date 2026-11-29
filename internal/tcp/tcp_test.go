@@ -228,7 +228,10 @@ func TestForwardClosesSessionWhenContextIsCancelled(t *testing.T) {
 	cancel()
 
 	select {
-	case <-done:
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Forward returned %v", err)
+		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("Forward did not return after context cancellation")
 	}

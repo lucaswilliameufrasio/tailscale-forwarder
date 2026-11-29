@@ -48,9 +48,10 @@ func TestValidate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := Config{
-				ControlSource: tt.source,
-				DatabaseURL:   tt.dbURL,
-				APIKey:        tt.apiKey,
+				ControlSource:       tt.source,
+				DatabaseURL:         tt.dbURL,
+				APIKey:              tt.apiKey,
+				MaxConnsPerListener: 512,
 			}
 
 			errs := c.Validate()
