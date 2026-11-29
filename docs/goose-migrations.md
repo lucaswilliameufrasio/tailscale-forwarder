@@ -1,7 +1,7 @@
 # Goose migration policy
 
 Use Goose v3.29.0 (upstream stable release checked on 2026-10-27).
-The module and production builder are pinned to the requested Go 1.27.3.
+The module and production builder are pinned to Go 1.27.4.
 Makefile and CI upward migrations use `-allow-missing`; the production migrator
 uses `goose.WithAllowMissing()`. Older pending versions execute without replaying
 applied versions. SQL errors still fail deployment; rollback behavior is unchanged.

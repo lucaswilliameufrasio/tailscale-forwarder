@@ -70,7 +70,7 @@ jobs:
       - name: Scan image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          input: /github/workspace/image.tar
+          input: ${{ github.workspace }}/image.tar
           format: sarif
           output: trivy-${{ matrix.tag-suffix }}.sarif
           severity: CRITICAL,HIGH
