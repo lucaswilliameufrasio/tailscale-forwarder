@@ -302,6 +302,28 @@ By default a new container registers a new Tailscale node. To keep the same node
 
 The container runs as uid 65532. Mount a volume at the state directory and give that user write access. Without a volume, state is lost on restart and the auth key must be reusable.
 
+## Image verification
+
+A published release is rejected unless its tag is `vMAJOR.MINOR.PATCH` and its commit is on `main`. The workflow signs the multi-arch index digest with the GitHub Actions identity of this repository and attaches an SPDX SBOM attestation to that same digest. `latest` points at the newest published release.
+
+```bash
+IMAGE=ghcr.io/lucaswilliameufrasio/tailscale-forwarder
+DIGEST=$(docker buildx imagetools inspect "$IMAGE:vX.Y.Z" --format '{{.Manifest.Digest}}')
+IDENTITY='^https://github.com/lucaswilliameufrasio/tailscale-forwarder/\.github/workflows/ghcr-publish\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'
+
+cosign verify \
+  --certificate-identity-regexp "$IDENTITY" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  "$IMAGE@$DIGEST"
+
+cosign verify-attestation --type spdxjson \
+  --certificate-identity-regexp "$IDENTITY" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  "$IMAGE@$DIGEST"
+```
+
+Replace `vX.Y.Z` with the release tag. Releases published before this check do not carry the SBOM attestation.
+
 ## Architecture
 
 ```

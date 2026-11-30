@@ -7,11 +7,47 @@ on:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
-  VERSION: ${{ github.event.release.tag_name }}
 
 jobs:
+  validate:
+    name: validate release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Require a semver tag on main
+        id: check
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$TAG_NAME" != "$REF_NAME" ]; then
+            echo "error: release tag and ref differ" >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$TAG_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "error: release tag must look like v1.2.3" >&2
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$COMMIT_SHA" FETCH_HEAD; then
+            echo "error: release commit is not on main" >&2
+            exit 1
+          fi
+          echo "version=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+
   build:
     name: build (${{ matrix.platform }})
+    needs: validate
     strategy:
       fail-fast: false
       matrix:
@@ -26,10 +62,12 @@ jobs:
     permissions:
       contents: read
       packages: write
-      id-token: write
-
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -56,14 +94,15 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-          provenance: true
+          provenance: mode=max
           sbom: true
 
       - name: Pull image to tarball
         env:
           IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.VERSION }}-${{ matrix.tag-suffix }}
         run: |
-          LOWER_IMAGE=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
+          set -euo pipefail
+          LOWER_IMAGE=$(printf '%s' "$IMAGE" | tr '[:upper:]' '[:lower:]')
           docker pull "$LOWER_IMAGE"
           docker save "$LOWER_IMAGE" -o "${{ github.workspace }}/image.tar"
 
@@ -88,12 +127,13 @@ jobs:
   manifest:
     name: manifest + sign
     runs-on: ubuntu-latest
-    needs: build
+    needs: [validate, build]
     permissions:
       contents: read
       packages: write
       id-token: write
-
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
     steps:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -107,30 +147,69 @@ jobs:
         env:
           IMAGE_LC: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
         run: |
-          IMG=$(echo "$IMAGE_LC" | tr '[:upper:]' '[:lower:]')
+          set -euo pipefail
+          if [ -z "$VERSION" ]; then
+            echo "error: missing release version" >&2
+            exit 1
+          fi
+          IMG=$(printf '%s' "$IMAGE_LC" | tr '[:upper:]' '[:lower:]')
           docker buildx imagetools create \
-            --tag "$IMG:${{ env.VERSION }}" \
+            --tag "$IMG:$VERSION" \
             --tag "$IMG:latest" \
-            "$IMG:${{ env.VERSION }}-amd64" \
-            "$IMG:${{ env.VERSION }}-arm64"
+            "$IMG:$VERSION-amd64" \
+            "$IMG:$VERSION-arm64"
+
+      - name: Resolve index digest
+        id: index
+        env:
+          IMAGE_LC: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+        run: |
+          set -euo pipefail
+          IMG=$(printf '%s' "$IMAGE_LC" | tr '[:upper:]' '[:lower:]')
+          DIGEST=$(docker buildx imagetools inspect "$IMG:$VERSION" --format '{{.Manifest.Digest}}')
+          case "$DIGEST" in
+            sha256:*) ;;
+            *)
+              echo "error: index digest was not sha256" >&2
+              exit 1
+              ;;
+          esac
+          echo "ref=${IMG}@${DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate SPDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.index.outputs.ref }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
-      - name: Sign image
+      - name: Sign index and attest SBOM
         env:
-          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.VERSION }}
+          REF: ${{ steps.index.outputs.ref }}
         run: |
-          LOWER_IMAGE=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
-          cosign sign --yes "$LOWER_IMAGE"
+          set -euo pipefail
+          cosign sign --yes "$REF"
+          cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$REF"
 
-      - name: Verify signature
+      - name: Verify signature and SBOM attestation
         env:
-          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.VERSION }}
+          REF: ${{ steps.index.outputs.ref }}
+          IDENTITY: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/ghcr-publish.yml@${{ github.ref }}
         run: |
-          LOWER_IMAGE=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
+          set -euo pipefail
           cosign verify \
-            --insecure-ignore-tlog \
-            --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/ghcr-publish.yml@refs/tags/${{ env.VERSION }}" \
-            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-            "$LOWER_IMAGE"
+            --certificate-identity "$IDENTITY" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$REF"
+          cosign verify-attestation \
+            --type spdxjson \
+            --certificate-identity "$IDENTITY" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "$REF"
