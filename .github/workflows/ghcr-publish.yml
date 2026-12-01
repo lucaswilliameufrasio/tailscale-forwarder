@@ -204,12 +204,15 @@ jobs:
           IDENTITY: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/ghcr-publish.yml@${{ github.ref }}
         run: |
           set -euo pipefail
+          # The runner log scanner stalls on the large JSON payload.
           cosign verify \
             --certificate-identity "$IDENTITY" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "$REF"
+            "$REF" > signature.txt
+          test -s signature.txt
           cosign verify-attestation \
             --type spdxjson \
             --certificate-identity "$IDENTITY" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "$REF"
+            "$REF" > attestation.txt
+          test -s attestation.txt
